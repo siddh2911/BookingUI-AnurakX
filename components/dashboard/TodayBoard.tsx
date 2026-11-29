@@ -638,13 +638,25 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                       </div>
                     </div>
 
-                    <h3
-                      className={`font-bold text-lg group-hover/card:text-blue-600 transition-colors truncate mb-0.5 ${
-                        night ? 'text-white' : 'text-slate-900'
-                      }`}
-                    >
-                      {booking.guestName}
-                    </h3>
+                    <div className="flex items-center gap-1.5 mb-0.5 min-w-0">
+                      <h3
+                        className={`font-bold text-lg group-hover/card:text-blue-600 transition-colors truncate ${
+                          night ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {booking.guestName}
+                      </h3>
+                      {booking.guestVip && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-600 border border-amber-400/40">
+                          VIP
+                        </span>
+                      )}
+                      {(booking.guestStayCount ?? 0) >= 2 && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-600 border border-indigo-400/30">
+                          {booking.guestStayCount}× Repeat
+                        </span>
+                      )}
+                    </div>
                     <p className={`text-xs font-medium truncate ${night ? 'text-slate-400' : 'text-slate-500'}`}>
                       {booking.checkInDate} → {booking.checkOutDate}
                       {booking.guestPhone ? ` • ${booking.guestPhone}` : ''}

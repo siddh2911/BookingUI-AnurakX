@@ -4,6 +4,7 @@ import SecurityModal from './SecurityModal';
 import { Room, BookingSource, PaymentMethod, Booking } from '../../types';
 import { User, Calendar, CreditCard, ChevronDown, Sparkles, MapPin, Lock, X, Receipt, RotateCcw, Tv } from 'lucide-react';
 import { getAvailableRooms, getRoomDetails } from "../../services/api";
+import { lookupGuestByMobile, GuestLookupResponse } from "../../services/guestApi";
 import CustomSelect, { SelectOption } from '../ui/CustomSelect';
 import PlatformIcon from '../common/PlatformIcon';
 import DatePicker from '../ui/DatePicker';
@@ -58,6 +59,43 @@ const NewBookingModal: React.FC<NewBookingModalProps> = ({
    const [dynamicPackages, setDynamicPackages] = useState<string[]>([]);
    const [dynamicMealPlans, setDynamicMealPlans] = useState<{code: string, name: string}[]>([]);
    const [dynamicBookingSources, setDynamicBookingSources] = useState<string[]>([]);
+   const [returningGuest, setReturningGuest] = useState<GuestLookupResponse | null>(null);
+
+   useEffect(() => {
+      if (!isOpen || readOnly) {
+         setReturningGuest(null);
+         return;
+      }
+      const digits = String(newBookingData.guestPhone || '').replace(/\D/g, '');
+      if (digits.length < 10) {
+         setReturningGuest(null);
+         return;
+      }
+      let cancelled = false;
+      const timer = setTimeout(() => {
+         lookupGuestByMobile(digits)
+            .then((res) => {
+               if (cancelled) return;
+               if (res && res.found) {
+                  setReturningGuest(res);
+                  setNewBookingData((prev: any) => ({
+                     ...prev,
+                     guestName: prev.guestName?.trim() ? prev.guestName : (res.fullName || ''),
+                     guestEmail: prev.guestEmail?.trim() ? prev.guestEmail : (res.email || ''),
+                  }));
+               } else {
+                  setReturningGuest(null);
+               }
+            })
+            .catch(() => {
+               if (!cancelled) setReturningGuest(null);
+            });
+      }, 300);
+      return () => {
+         cancelled = true;
+         clearTimeout(timer);
+      };
+   }, [isOpen, readOnly, newBookingData.guestPhone]);
 
    useEffect(() => {
       const safeParseArray = <T,>(key: string, fallback: T[]): T[] => {
@@ -344,6 +382,15 @@ const NewBookingModal: React.FC<NewBookingModalProps> = ({
                            <div className={floatingGroup}>
                               <label className={elegantLabel}>Contact Number</label>
                               <input name="guestPhone" required pattern="^(?:\+91)?[0-9]{10}$" className={elegantInput} placeholder="+91..." value={newBookingData.guestPhone} onChange={(e) => setNewBookingData({ ...newBookingData, guestPhone: e.target.value })} disabled={readOnly} />
+                              {returningGuest?.found && (
+                                 <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold">
+                                    <Sparkles size={12} />
+                                    <span>
+                                       Returning guest · {returningGuest.stays || 1} stay{(returningGuest.stays || 1) === 1 ? '' : 's'}
+                                       {returningGuest.vip ? ' · VIP' : ''}
+                                    </span>
+                                 </div>
+                              )}
                            </div>
                            <div className={floatingGroup}>
                               <label className={elegantLabel}>Email Address</label>

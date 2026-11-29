@@ -1,6 +1,6 @@
 import React from 'react';
 import { Booking, Room, BookingStatus, PaymentMethod } from '../../types';
-import { Pencil, CreditCard, CheckCircle, Trash2, Download, RefreshCw } from 'lucide-react';
+import { Pencil, CreditCard, CheckCircle, Trash2, Download, RefreshCw, Crown, Sparkles } from 'lucide-react';
 import { generateInvoice } from '../../services/pdfGenerator';
 import PlatformIcon from '../common/PlatformIcon';
 
@@ -24,7 +24,19 @@ const BookingRow: React.FC<BookingRowProps> = ({ booking, room, onUpdateStatus, 
     <tr className="hover:bg-slate-50/50 transition-colors duration-300">
       <td className="px-2 py-3 font-mono text-xs text-slate-500">{booking.id}</td>
       <td className="px-2 py-3">
-        <div className="font-medium text-slate-900">{booking.guestName}</div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="font-medium text-slate-900">{booking.guestName}</span>
+          {booking.guestVip && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+              <Crown size={10} /> VIP
+            </span>
+          )}
+          {(booking.guestStayCount ?? 0) >= 2 && (
+            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title={`Returning guest (${booking.guestStayCount} stays)`}>
+              <Sparkles size={10} /> {booking.guestStayCount}×
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
           {booking.sources?.map((s, idx) => (
             <div key={idx} className="flex items-center gap-1">

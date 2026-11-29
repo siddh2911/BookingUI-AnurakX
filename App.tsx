@@ -743,8 +743,8 @@ export default function App() {
           (b.status as BookingStatus);
 
         return {
-          id: b.id, hotelId: b.hotelId ?? b.hotel?.id ?? DEFAULT_HOTEL_ID, roomId: roomId, guestName: b.guest, guestEmail: b.guestEmail,
-          guestPhone: b.contactNumber, checkInDate: normalizeDateString(b.checkInDate),
+          id: b.id, hotelId: b.hotelId ?? b.hotel?.id ?? DEFAULT_HOTEL_ID, roomId: roomId, guestId: b.guestId, guestName: b.guest, guestEmail: b.guestEmail,
+          guestPhone: b.contactNumber, guestVip: Boolean(b.guestVip), guestStayCount: b.guestStayCount, checkInDate: normalizeDateString(b.checkInDate),
           checkOutDate: normalizeDateString(b.checkOutDate),
           sources: sources.length > 0 ? sources : [{ source: b.bookingSource as BookingSource, amount: finalTotal, startDate: b.checkInDate, endDate: b.checkOutDate }],
           status: normalizedStatus,
@@ -1624,7 +1624,23 @@ export default function App() {
             <Route path="bookings" element={renderAdminRoute(<BookingsPage bookingProps={bookingProps} />)} />
             <Route path="calendar" element={<CalendarPage calendarProps={calendarProps} />} />
             <Route path="rooms" element={<RoomsPage rooms={rooms} setRooms={setRooms} bookings={bookings} housekeepingTasks={housekeepingTasks} setHousekeepingTasks={setHousekeepingTasks} maintenanceTickets={maintenanceTickets} setMaintenanceTickets={setMaintenanceTickets} />} />
-            <Route path="guests" element={<GuestsPage />} />
+            <Route
+              path="guests"
+              element={
+                <GuestsPage
+                  isAdmin={isAdmin}
+                  onNewBookingForGuest={(guest) => {
+                    handleOpenNewBooking();
+                    setNewBookingData((prev) => ({
+                      ...prev,
+                      guestName: guest.fullName || '',
+                      guestPhone: guest.mobile || '',
+                      guestEmail: guest.email || '',
+                    }));
+                  }}
+                />
+              }
+            />
             <Route path="dining" element={<FoodPage rooms={rooms} />} />
             <Route path="marketing" element={renderAdminRoute(<MarketingPage />)} />
             <Route path="house-rules" element={renderAdminRoute(<HouseRulesPage />)} />

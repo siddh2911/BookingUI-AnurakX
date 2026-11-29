@@ -68,9 +68,12 @@ export interface Booking {
   id: string;
   hotelId?: number;
   roomId: number;
+  guestId?: number;
   guestName: string;
   guestEmail?: string;
   guestPhone?: string;
+  guestVip?: boolean;
+  guestStayCount?: number;
   checkInDate: string;
   checkOutDate: string;
   sources: BookingSourceDetail[];
