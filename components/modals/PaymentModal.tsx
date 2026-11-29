@@ -3,6 +3,12 @@ import Modal from '../ui/Modal';
 import { Booking, Payment, PaymentMethod, PaymentType } from '../../types';
 import { format, isValid } from 'date-fns';
 
+export interface PaymentPrefill {
+  amount?: number;
+  method?: PaymentMethod;
+  type?: PaymentType;
+}
+
 interface PaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -10,17 +16,22 @@ interface PaymentModalProps {
   handleAddPayment: (e: React.FormEvent<HTMLFormElement>) => void;
   payments: Payment[];
   isSubmitting?: boolean;
+  prefill?: PaymentPrefill | null;
 }
 
-const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, selectedBooking, handleAddPayment, payments = [], isSubmitting = false }) => {
+const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, selectedBooking, handleAddPayment, payments = [], isSubmitting = false, prefill = null }) => {
   if (!isOpen || !selectedBooking) return null;
 
   const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remainingAmount = selectedBooking.pendingBalance || 0;
+  const initialAmount = prefill?.amount != null ? prefill.amount : (remainingAmount > 0 ? remainingAmount : '');
+  const initialMethod = prefill?.method || PaymentMethod.UPI;
+  const initialType = prefill?.type || PaymentType.SETTLEMENT;
+  const formKey = `${selectedBooking.id}-${initialAmount}-${initialMethod}-${initialType}`;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Add Payment">
-      <form onSubmit={handleAddPayment} className="space-y-4">
+      <form key={formKey} onSubmit={handleAddPayment} className="space-y-4">
         <div>
           <p className="text-sm text-slate-600 mb-4">Adding payment for <span className="font-bold text-slate-800">{selectedBooking?.guestName}</span>. Total due: <span className="font-bold text-red-600">₹{remainingAmount.toLocaleString()}</span></p>
         </div>
@@ -71,12 +82,12 @@ const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, selectedBo
               step="0.01"
               required
               className="w-full border rounded-lg p-2 text-sm"
-              defaultValue={remainingAmount > 0 ? remainingAmount : ''}
+              defaultValue={initialAmount}
             />
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Payment Method</label>
-            <select name="method" required className="w-full border rounded-lg p-2 text-sm">
+            <select name="method" required defaultValue={initialMethod} className="w-full border rounded-lg p-2 text-sm">
               {Object.values(PaymentMethod).map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
@@ -85,7 +96,7 @@ const PaymentModal: React.FC<PaymentModalProps> = ({ isOpen, onClose, selectedBo
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Payment Type</label>
-            <select name="type" required className="w-full border rounded-lg p-2 text-sm">
+            <select name="type" required defaultValue={initialType} className="w-full border rounded-lg p-2 text-sm">
               {Object.values(PaymentType).map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>

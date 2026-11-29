@@ -159,7 +159,7 @@ export const generateInvoice = async (booking: Booking, room?: Room) => {
         'VDA Colony, Phase-1, Badalalpur',
         'Varanasi, Uttar Pradesh 221002',
         'karunavillastay@gmail.com',
-        '+91 99999 99999'
+        '+91 8953320940'
     ];
     contactLines.forEach((line, i) => {
         doc.text(line, 196, 25 + (i * 4.5), { align: 'right' });

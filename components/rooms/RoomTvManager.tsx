@@ -60,6 +60,8 @@ const RoomTvManager: React.FC<RoomTvManagerProps> = ({ rooms }) => {
         musicUrl: '',
         musicEnabled: false,
         musicVolume: 35,
+        upiVpa: '',
+        upiPayeeName: '',
     });
 
     useEffect(() => {
@@ -110,6 +112,8 @@ const RoomTvManager: React.FC<RoomTvManagerProps> = ({ rooms }) => {
                 musicUrl: data.musicUrl || '',
                 musicEnabled: Boolean(data.musicEnabled),
                 musicVolume: typeof data.musicVolume === 'number' ? data.musicVolume : 35,
+                upiVpa: data.upiVpa || '',
+                upiPayeeName: data.upiPayeeName || '',
             });
         } catch (err: any) {
             setSettingsFeedback({ type: 'error', text: err?.message || 'Failed to load TV settings.' });
@@ -203,6 +207,8 @@ const RoomTvManager: React.FC<RoomTvManagerProps> = ({ rooms }) => {
                 musicUrl: form.musicUrl,
                 musicEnabled: form.musicEnabled,
                 musicVolume: form.musicVolume,
+                upiVpa: form.upiVpa,
+                upiPayeeName: form.upiPayeeName,
             }, settingsScope || undefined);
             setSettingsFeedback({
                 type: 'success',
@@ -746,6 +752,40 @@ const RoomTvManager: React.FC<RoomTvManagerProps> = ({ rooms }) => {
                             <p className="text-[11px] text-slate-500">
                                 Tip: Pick a specific room from the dropdown above (e.g. <b>Room 101 Override</b>) to control music and volume for that individual room, or use <b>All Rooms</b>.
                             </p>
+                        </div>
+
+                        {/* UPI Dynamic QR Settings */}
+                        <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200/70 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                                    Dynamic UPI Pay Balance QR (Hotel-wide)
+                                </span>
+                                <span className="text-[11px] text-emerald-700 font-medium">
+                                    Used in Booking Details &amp; Dashboard QR Card
+                                </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label className={labelCls}>UPI VPA / ID</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. yourname@okaxis or merchant@axl"
+                                        value={form.upiVpa}
+                                        onChange={(e) => setForm({ ...form, upiVpa: e.target.value })}
+                                        className={inputCls}
+                                    />
+                                </div>
+                                <div>
+                                    <label className={labelCls}>UPI Payee Name</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. Karuna Villa"
+                                        value={form.upiPayeeName}
+                                        onChange={(e) => setForm({ ...form, upiPayeeName: e.target.value })}
+                                        className={inputCls}
+                                    />
+                                </div>
+                            </div>
                         </div>
                     </div>
                 )}

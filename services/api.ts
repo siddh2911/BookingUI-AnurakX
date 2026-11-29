@@ -375,6 +375,8 @@ export interface TvSettings {
   musicUrl?: string;
   musicEnabled?: boolean;
   musicVolume?: number;
+  upiVpa?: string;
+  upiPayeeName?: string;
 }
 
 export const getTvSettings = async (roomNumber?: string): Promise<TvSettings> => {

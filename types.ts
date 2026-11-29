@@ -33,6 +33,7 @@ export enum BookingStatus {
 }
 
 export enum PaymentMethod {
+  UPI = 'UPI',
   CASH = 'Cash',
   CREDIT_CARD = 'Credit Card',
   BANK_TRANSFER = 'Bank Transfer',

@@ -510,6 +510,7 @@ export default function App() {
 
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentPrefill, setPaymentPrefill] = useState<{ amount?: number; method?: PaymentMethod; type?: PaymentType } | null>(null);
   const [isSavingBooking, setIsSavingBooking] = useState(false);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
@@ -1661,7 +1662,10 @@ export default function App() {
             isLoadingPayments={isLoadingPayments}
             paymentsError={paymentsError}
             onLoadPayments={() => fetchBookingPayments(selectedBooking.id)}
-            onAddPayment={() => { setIsPaymentModalOpen(true); }}
+            onAddPayment={(prefill) => {
+              setPaymentPrefill(prefill || null);
+              setIsPaymentModalOpen(true);
+            }}
             onUpdateStatus={isAdmin ? async (status) => {
               await updateBookingStatus(selectedBooking.id, status);
               setSelectedBooking(prev => prev ? { ...prev, status } : null);
@@ -1675,11 +1679,15 @@ export default function App() {
 
         <PaymentModal
           isOpen={isPaymentModalOpen}
-          onClose={() => setIsPaymentModalOpen(false)}
+          onClose={() => {
+            setIsPaymentModalOpen(false);
+            setPaymentPrefill(null);
+          }}
           selectedBooking={selectedBooking}
           handleAddPayment={handleAddPayment}
           payments={currentBookingPayments}
           isSubmitting={isSubmittingPayment}
+          prefill={paymentPrefill}
         />
 
         <DayDetailsModal

@@ -1,9 +1,12 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Modal from '../ui/Modal';
-import { Booking, BookingStatus, Payment } from '../../types';
+import { Booking, BookingStatus, Payment, PaymentMethod, PaymentType } from '../../types';
 import { CreditCard, Calendar, Download, MessageCircle, Receipt, AlertCircle, CheckCircle2, LogOut, XCircle, UserX } from 'lucide-react';
 import { generateInvoice } from '../../services/pdfGenerator';
+import { getTvSettings } from '../../services/api';
 import PlatformIcon from '../common/PlatformIcon';
+import UpiQr from '../common/UpiQr';
+import { PaymentPrefill } from './PaymentModal';
 
 interface BookingDetailsModalProps {
     isOpen: boolean;
@@ -13,7 +16,7 @@ interface BookingDetailsModalProps {
     isLoadingPayments?: boolean;
     paymentsError?: string | null;
     onLoadPayments?: () => void;
-    onAddPayment: () => void;
+    onAddPayment: (prefill?: PaymentPrefill) => void;
     onUpdateStatus?: (status: BookingStatus) => Promise<void> | void;
     onSendReviewRequest?: (booking: Booking) => void;
 }
@@ -30,11 +33,29 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
     onUpdateStatus,
     onSendReviewRequest,
 }) => {
+    const [upiConfig, setUpiConfig] = useState<{ vpa: string; payeeName: string }>({ vpa: '', payeeName: 'Karuna Villa' });
+
     useEffect(() => {
         if (isOpen && booking?.id && onLoadPayments) {
             onLoadPayments();
         }
     }, [isOpen, booking?.id]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        let cancelled = false;
+        getTvSettings()
+            .then((cfg) => {
+                if (!cancelled && cfg) {
+                    setUpiConfig({
+                        vpa: (cfg.upiVpa || '').trim(),
+                        payeeName: (cfg.upiPayeeName || 'Karuna Villa').trim(),
+                    });
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [isOpen]);
 
     const totalAmount = booking.totalAmount ?? 0;
     const totalPaid = booking.totalPaid ?? 0;
@@ -138,6 +159,24 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                     </div>
                 </div>
 
+                {/* Dynamic UPI Pay Balance QR */}
+                {pendingBalance > 0 && upiConfig.vpa && (
+                    <UpiQr
+                        vpa={upiConfig.vpa}
+                        payeeName={upiConfig.payeeName}
+                        amount={pendingBalance}
+                        bookingId={booking.id}
+                        size={168}
+                        onMarkReceived={() =>
+                            onAddPayment({
+                                amount: pendingBalance,
+                                method: PaymentMethod.UPI,
+                                type: PaymentType.SETTLEMENT,
+                            })
+                        }
+                    />
+                )}
+
                 {/* Payment History Ledger */}
                 <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -195,7 +234,7 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                 <div className="flex flex-col gap-3">
                     <div className="flex gap-3">
                         <button
-                            onClick={onAddPayment}
+                            onClick={() => onAddPayment()}
                             className="flex-1 flex justify-center items-center gap-2 py-3 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 transition shadow-sm"
                         >
                             <CreditCard size={16} />
