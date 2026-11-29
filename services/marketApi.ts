@@ -1,0 +1,59 @@
+import { API_BASE_URL } from '../constants/api';
+import { csrfHeaders } from './csrf';
+
+export interface VaranasiUpcomingEvent {
+  name: string;
+  startDate: string;
+  endDate: string;
+  daysAway: number;
+  ongoing: boolean;
+  impactLevel: 'EXTREME' | 'HIGH' | 'MEDIUM' | string;
+  suggestedBoostPct: number;
+  pricingTip: string;
+}
+
+export interface VaranasiNewsItem {
+  title: string;
+  link: string;
+  source: string;
+  publishedAt: string;
+  demandSignal: 'HIGH_SURGE' | 'MODERATE_DEMAND' | 'INFO' | string;
+  suggestedBoostPct: number;
+}
+
+export interface VaranasiEventsResponse {
+  city: string;
+  area: string;
+  fetchedAt: string;
+  feedLive: boolean;
+  upcomingEvents: VaranasiUpcomingEvent[];
+  newsFeed: VaranasiNewsItem[];
+}
+
+export const getVaranasiEvents = async (refresh = false): Promise<VaranasiEventsResponse> => {
+  const res = await fetch(`${API_BASE_URL}/api/market/varanasi-events?refresh=${refresh}`, {
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch Varanasi events (HTTP ${res.status})`);
+  }
+  return res.json();
+};
+
+export const updateRoomNightlyPrice = async (
+  roomNumber: string,
+  pricePerNight: number
+): Promise<any[]> => {
+  const res = await fetch(`${API_BASE_URL}/api/rooms/${encodeURIComponent(roomNumber)}/price`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+    body: JSON.stringify({ pricePerNight }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || `Failed to update room rate (HTTP ${res.status})`);
+  }
+  return res.json();
+};

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Dashboard from '../dashboard/Dashboard';
+import VaranasiEventsCard from '../dashboard/VaranasiEventsCard';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { Sparkles, ArrowRight, Instagram, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -91,6 +92,11 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
             </div>
 
             <Dashboard {...dashboardProps} />
+
+            <VaranasiEventsCard
+                rooms={dashboardProps.rooms}
+                isAdmin={dashboardProps.isAdmin}
+            />
         </div>
     );
 }

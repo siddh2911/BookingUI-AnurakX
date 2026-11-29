@@ -1,0 +1,405 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Newspaper,
+  Calendar,
+  TrendingUp,
+  RefreshCw,
+  ExternalLink,
+  Flame,
+  Sparkles,
+  IndianRupee,
+  Check,
+  X,
+} from 'lucide-react';
+import { Room } from '../../types';
+import { useTheme } from '../../hooks/useTheme';
+import {
+  VaranasiEventsResponse,
+  getVaranasiEvents,
+  updateRoomNightlyPrice,
+} from '../../services/marketApi';
+
+interface VaranasiEventsCardProps {
+  rooms?: Room[];
+  isAdmin?: boolean;
+  onRatesUpdated?: () => void;
+}
+
+export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
+  rooms = [],
+  isAdmin = false,
+  onRatesUpdated,
+}) => {
+  const { theme } = useTheme();
+  const night = theme === 'night';
+
+  const [data, setData] = useState<VaranasiEventsResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<'events' | 'news'>('events');
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Quick rate adjuster state
+  const [showRatePanel, setShowRatePanel] = useState<boolean>(false);
+  const [selectedRoom, setSelectedRoom] = useState<string>('ALL');
+  const [newPrice, setNewPrice] = useState<string>('');
+  const [isSavingRate, setIsSavingRate] = useState<boolean>(false);
+  const [rateFeedback, setRateFeedback] = useState<string | null>(null);
+
+  const loadData = useCallback(async (forceRefresh = false) => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const resp = await getVaranasiEvents(forceRefresh);
+      setData(resp);
+    } catch (err: any) {
+      setError(err?.message || 'Could not load Varanasi events feed.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData(false);
+  }, [loadData]);
+
+  const currentBaseRate = (() => {
+    if (selectedRoom === 'ALL') {
+      return rooms[0]?.pricePerNight || 3500;
+    }
+    const found = rooms.find((r) => r.number === selectedRoom);
+    return found?.pricePerNight || 3500;
+  })();
+
+  const openQuickAdjust = (boostPct?: number) => {
+    setShowRatePanel(true);
+    setRateFeedback(null);
+    if (boostPct && boostPct > 0) {
+      const suggested = Math.round((currentBaseRate * (1 + boostPct / 100)) / 50) * 50;
+      setNewPrice(String(suggested));
+    } else {
+      setNewPrice(String(currentBaseRate));
+    }
+  };
+
+  const applyBoostPct = (pct: number) => {
+    const suggested = Math.round((currentBaseRate * (1 + pct / 100)) / 50) * 50;
+    setNewPrice(String(suggested));
+  };
+
+  const handleSaveRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numeric = parseFloat(newPrice);
+    if (!Number.isFinite(numeric) || numeric < 100) {
+      setError('Enter a valid nightly rate (at least ₹100).');
+      return;
+    }
+    setIsSavingRate(true);
+    setError(null);
+    setRateFeedback(null);
+    try {
+      await updateRoomNightlyPrice(selectedRoom, numeric);
+      setRateFeedback(
+        selectedRoom === 'ALL'
+          ? `Updated ALL rooms to ₹${Math.round(numeric).toLocaleString('en-IN')}/night.`
+          : `Updated Room ${selectedRoom} to ₹${Math.round(numeric).toLocaleString('en-IN')}/night.`
+      );
+      if (onRatesUpdated) onRatesUpdated();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to update room rate.');
+    } finally {
+      setIsSavingRate(false);
+    }
+  };
+
+  const surgeNewsCount = (data?.newsFeed || []).filter(
+    (n) => n.demandSignal === 'HIGH_SURGE' || n.demandSignal === 'MODERATE_DEMAND'
+  ).length;
+
+  return (
+    <div
+      className={`rounded-2xl border p-6 shadow-sm transition-colors ${
+        night ? 'bg-slate-900/80 border-slate-800 text-white' : 'bg-white border-slate-100 text-slate-900'
+      }`}
+    >
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800">
+              <TrendingUp size={11} /> Revenue Radar
+            </span>
+            {data?.feedLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                Live Varanasi Feed
+              </span>
+            )}
+          </div>
+          <h2 className={`text-xl font-bold mt-1 ${night ? 'text-white' : 'text-slate-900'}`}>
+            Varanasi Events &amp; City News Feed
+          </h2>
+          <p className={`text-xs mt-0.5 ${night ? 'text-slate-400' : 'text-slate-500'}`}>
+            Track upcoming Kashi festivals, Sarnath &amp; Ghat events, and local news to adjust nightly pricing early.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className={`flex p-1 rounded-xl border ${
+              night ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200/70'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('events')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition ${
+                activeTab === 'events'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : night
+                    ? 'text-slate-400 hover:text-white'
+                    : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Calendar size={13} /> Peak Dates ({data?.upcomingEvents?.length || 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('news')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition ${
+                activeTab === 'news'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : night
+                    ? 'text-slate-400 hover:text-white'
+                    : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Newspaper size={13} /> City News
+              {surgeNewsCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white">
+                  {surgeNewsCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => openQuickAdjust()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 shadow-sm"
+            >
+              <IndianRupee size={13} /> Adjust Rates
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => loadData(true)}
+            className={`p-2 rounded-xl border transition ${
+              night ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+            title="Refresh live Varanasi news feed"
+          >
+            <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      {/* Inline Quick Rate Adjuster (Admin only) */}
+      {isAdmin && showRatePanel && (
+        <form
+          onSubmit={handleSaveRate}
+          className={`mb-5 p-4 rounded-xl border space-y-3 ${
+            night ? 'bg-slate-800/80 border-slate-700' : 'bg-amber-50/60 border-amber-200/80'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1.5">
+              <Sparkles size={13} /> Quick Nightly Rate Adjustment
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowRatePanel(false)}
+              className="text-slate-400 hover:text-slate-700"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-4">
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Target Room</label>
+              <select
+                value={selectedRoom}
+                onChange={(e) => setSelectedRoom(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm font-medium"
+              >
+                <option value="ALL">All Rooms (Base: ₹{currentBaseRate})</option>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.number}>
+                    Room {r.number} (Current: ₹{r.pricePerNight})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">New Nightly Rate (₹)</label>
+              <input
+                type="number"
+                min="100"
+                step="50"
+                required
+                value={newPrice}
+                onChange={(e) => setNewPrice(e.target.value)}
+                placeholder="e.g. 4500"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-900 text-sm font-semibold"
+              />
+            </div>
+
+            <div className="md:col-span-4 flex flex-wrap gap-1.5">
+              {[15, 30, 50].map((pct) => (
+                <button
+                  key={pct}
+                  type="button"
+                  onClick={() => applyBoostPct(pct)}
+                  className="px-2.5 py-2 rounded-lg text-xs font-bold bg-white border border-amber-300 text-amber-800 hover:bg-amber-100"
+                >
+                  +{pct}%
+                </button>
+              ))}
+              <button
+                type="submit"
+                disabled={isSavingRate}
+                className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 disabled:opacity-50"
+              >
+                <Check size={13} /> {isSavingRate ? 'Saving...' : 'Apply'}
+              </button>
+            </div>
+          </div>
+
+          {rateFeedback && (
+            <p className="text-xs font-semibold text-emerald-700">{rateFeedback}</p>
+          )}
+        </form>
+      )}
+
+      {error && (
+        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+          {error}
+        </div>
+      )}
+
+      {/* Body */}
+      {isLoading && !data ? (
+        <div className="py-12 text-center text-sm text-slate-400">Loading Varanasi events &amp; news...</div>
+      ) : activeTab === 'events' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {(data?.upcomingEvents || []).map((ev, idx) => (
+            <div
+              key={idx}
+              className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                night ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50/70 border-slate-200/70'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                      ev.impactLevel === 'EXTREME'
+                        ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                        : ev.impactLevel === 'HIGH'
+                          ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                          : 'bg-blue-100 text-blue-700 border border-blue-200'
+                    }`}
+                  >
+                    {ev.impactLevel} · +{ev.suggestedBoostPct}%
+                  </span>
+                  <span className="text-[11px] font-bold text-slate-500">
+                    {ev.ongoing ? 'Happening Now' : ev.daysAway === 0 ? 'Today' : `In ${ev.daysAway}d`}
+                  </span>
+                </div>
+
+                <h3 className={`font-bold text-sm ${night ? 'text-white' : 'text-slate-900'}`}>
+                  {ev.name}
+                </h3>
+                <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                  {ev.startDate} → {ev.endDate}
+                </p>
+                <p className={`text-xs mt-2 leading-relaxed ${night ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {ev.pricingTip}
+                </p>
+              </div>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openQuickAdjust(ev.suggestedBoostPct)}
+                  className="w-full py-1.5 rounded-lg border border-slate-200 bg-white text-slate-800 text-xs font-bold hover:bg-slate-900 hover:text-white transition"
+                >
+                  Apply +{ev.suggestedBoostPct}% Surge Rate
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+          {(data?.newsFeed || []).length === 0 ? (
+            <div className="py-12 text-center text-sm text-slate-400">
+              Live news feed temporarily unavailable. Click Refresh to retry.
+            </div>
+          ) : (
+            (data?.newsFeed || []).map((item, idx) => (
+              <a
+                key={idx}
+                href={item.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`block p-3.5 rounded-xl border transition group ${
+                  night
+                    ? 'bg-slate-800/60 border-slate-700 hover:border-amber-500/50'
+                    : 'bg-slate-50/70 border-slate-200/70 hover:bg-white hover:shadow-sm'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      {item.demandSignal === 'HIGH_SURGE' ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">
+                          <Flame size={10} /> Surge Signal (+{item.suggestedBoostPct}%)
+                        </span>
+                      ) : item.demandSignal === 'MODERATE_DEMAND' ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                          <TrendingUp size={10} /> Demand Watch (+{item.suggestedBoostPct}%)
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/70 text-slate-600">
+                          City Update
+                        </span>
+                      )}
+                      <span className="text-[11px] font-semibold text-slate-400">{item.source}</span>
+                    </div>
+                    <p
+                      className={`text-sm font-semibold group-hover:text-blue-600 transition-colors ${
+                        night ? 'text-white' : 'text-slate-800'
+                      }`}
+                    >
+                      {item.title}
+                    </p>
+                    {item.publishedAt && (
+                      <p className="text-[11px] text-slate-400 mt-1">{item.publishedAt}</p>
+                    )}
+                  </div>
+                  <ExternalLink size={15} className="shrink-0 text-slate-400 group-hover:text-blue-600 mt-1" />
+                </div>
+              </a>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default VaranasiEventsCard;
