@@ -221,7 +221,7 @@ export default function App() {
 
   const fetchLogs = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/logs`, {
+      const response = await fetch(`${API_BASE_URL}/api/logs?page=0&size=10`, {
         method: 'GET',
         redirect: 'manual',
         credentials: 'include'
@@ -235,8 +235,8 @@ export default function App() {
 
       if (!response.ok) throw new Error(`Failed to fetch logs: ${response.statusText}`);
       const data = await response.json();
-      // Map server response fields if they differ (e.g., userName vs user)
-      const mappedLogs = data.map((log: any) => ({
+      const rows = Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
+      const mappedLogs = rows.map((log: any) => ({
         ...log,
         user: log.userName || log.user || 'System',
         id: String(log.id)
@@ -362,22 +362,14 @@ export default function App() {
     }
   }, [checkSession]);
 
-  const addLog = useCallback(async (action: string, details: string) => {
+  const addLog = useCallback(async (action: string, details: string, severity: 'INFO' | 'WARNING' | 'CRITICAL' = 'INFO') => {
     try {
-      const newLog = {
-        action,
-        userName: currentUser.name,
-        details,
-        timestamp: new Date().toISOString()
-      };
-      await axios.post(`${API_BASE_URL}/api/logs`, newLog);
+      await axios.post(`${API_BASE_URL}/api/logs`, { action, details, severity });
       fetchLogs();
     } catch (error) {
-      console.error('Error saving log:', error);
-      const localLog = { id: Math.random().toString(36).substr(2, 9), timestamp: new Date().toISOString(), action, user: currentUser.name, details };
-      setLogs(prev => [localLog, ...prev]);
+      console.warn('Audit log failed to sync to server (unsynced):', error);
     }
-  }, [currentUser, fetchLogs]);
+  }, [fetchLogs]);
 
   const handleLogout = useCallback(async () => {
     try {
