@@ -299,8 +299,9 @@ export default function App() {
                     role: parsedRole as any,
                     avatar: ''
                   });
-                  // CAPTURE LOGIN EVENT (Once per session)
-                  const sessionLogKey = `has_logged_login_${data.id || data.sub || 'user'}`;
+                  // CAPTURE LOGIN EVENT (Once per session) & rotate welcome greeting per login
+                  const uid = data.id || data.sub || 'user';
+                  const sessionLogKey = `has_logged_login_${uid}`;
                   if (!sessionStorage.getItem(sessionLogKey)) {
                     const newLog = { 
                       id: `login_${Date.now()}`, 
@@ -311,6 +312,11 @@ export default function App() {
                     };
                     setLogs(prev => [newLog, ...prev]);
                     sessionStorage.setItem(sessionLogKey, 'true');
+
+                    const countKey = `karuna_login_greeting_count_${uid}`;
+                    const nextCount = (parseInt(localStorage.getItem(countKey) || '0', 10) || 0) + 1;
+                    localStorage.setItem(countKey, String(nextCount));
+                    sessionStorage.setItem('karuna_session_greeting_seed', String(nextCount));
                   }
 
                   setIsRoleVerified(true);
@@ -393,6 +399,8 @@ export default function App() {
       setIsRoleVerified(false);
       localStorage.removeItem(DASHBOARD_RELOAD_KEY);
       localStorage.removeItem(GOOGLE_LOGIN_STARTED_KEY);
+      sessionStorage.removeItem(`has_logged_login_${currentUser.id || 'user'}`);
+      sessionStorage.removeItem('karuna_session_greeting_seed');
       setIsUnauthorized(false);
       setLoginError(null);
       // Force reload to clear any sensitive memory/state and ensure a fresh start
@@ -1539,7 +1547,7 @@ export default function App() {
   }, []);
 
   const dashboardProps = {
-    isAdmin, stats, upcomingArrivals, upcomingDepartures, rooms, logs, availabilityForecast, bookings, housekeepingTasks,
+    isAdmin, currentUser, stats, upcomingArrivals, upcomingDepartures, rooms, logs, availabilityForecast, bookings, housekeepingTasks,
     forecastPage, setForecastPage, handleDashboardFilter, handleEditBooking, handleOpenNewBooking, handleOpenDayDetails,
     today, isRevenueVisible, setIsRevenueVisible: handleToggleRevenue, handleSendReviewRequest,
     onUpdateStatus: updateBookingStatus,

@@ -11,6 +11,10 @@ import {
     ExternalLink,
     Sparkles,
     Heart,
+    Sunrise,
+    Sun,
+    Sunset,
+    Moon,
 } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import {
@@ -34,6 +38,67 @@ const formatEventDateRange = (raw: string): string => {
         return `${formatShortDate(start)} – ${formatShortDate(end)}`;
     }
     return formatShortDate(raw);
+};
+
+const extractFirstName = (rawName?: string, rawEmail?: string): string => {
+    const candidate = (rawName && rawName !== 'Mock User' ? rawName : rawEmail || '').trim();
+    if (!candidate) return '';
+    const base = candidate.includes('@') ? candidate.split('@')[0].split(/[._-]/)[0] : candidate.split(/\s+/)[0];
+    if (!base) return '';
+    return base.charAt(0).toUpperCase() + base.slice(1);
+};
+
+const MORNING_SUBTITLES = [
+    'Welcome back — fresh start at the desk. Here is your property pulse for today.',
+    'Welcome back to Karuna Villa — wishing you a smooth morning of arrivals and happy guests.',
+    'Welcome back — your rooms, check-ins, and Varanasi demand signals are ready for review.',
+    'Welcome back — let’s make today’s guest experience effortless from the first check-in.',
+    'Welcome back — coffee ready? Here’s everything happening across your villa today.',
+];
+
+const AFTERNOON_SUBTITLES = [
+    'Welcome back — peak check-in hours are underway. Here is your live property snapshot.',
+    'Welcome back to Karuna Villa — hope your afternoon is going smoothly.',
+    'Welcome back — here is how today’s occupancy, arrivals, and rates are shaping up.',
+    'Welcome back — everything at the front desk is lined up and ready for you.',
+    'Welcome back — stay ahead of today’s departures, turnovers, and new bookings.',
+];
+
+const EVENING_SUBTITLES = [
+    'Welcome back — wrapping up today’s arrivals and preparing for tomorrow’s stays.',
+    'Welcome back to Karuna Villa — here is your evening operations overview.',
+    'Welcome back — check tonight’s occupancy, pending balances, and tomorrow’s forecast.',
+    'Welcome back — a quick glance at how your property performed today.',
+    'Welcome back — everything is in place for a calm, seamless evening at the villa.',
+];
+
+const getTimeGreeting = (hour: number, seed: number) => {
+    if (hour >= 5 && hour < 12) {
+        return {
+            salutation: 'Good morning',
+            subtitle: MORNING_SUBTITLES[Math.abs(seed) % MORNING_SUBTITLES.length],
+            period: 'morning' as const,
+        };
+    }
+    if (hour >= 12 && hour < 17) {
+        return {
+            salutation: 'Good afternoon',
+            subtitle: AFTERNOON_SUBTITLES[Math.abs(seed) % AFTERNOON_SUBTITLES.length],
+            period: 'afternoon' as const,
+        };
+    }
+    if (hour >= 17 && hour < 21) {
+        return {
+            salutation: 'Good evening',
+            subtitle: EVENING_SUBTITLES[Math.abs(seed) % EVENING_SUBTITLES.length],
+            period: 'evening' as const,
+        };
+    }
+    return {
+        salutation: 'Good evening',
+        subtitle: EVENING_SUBTITLES[Math.abs(seed) % EVENING_SUBTITLES.length],
+        period: 'night' as const,
+    };
 };
 
 export default function DashboardPage({ dashboardProps }: { dashboardProps: any }) {
@@ -325,9 +390,43 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
                 </motion.section>
             )}
 
-            <div className="mb-6">
-                <h1 className={`text-3xl font-bold ${night ? 'text-white' : 'text-slate-900'}`}>{t('dashboard')}</h1>
-                <p className={`${night ? 'text-slate-400' : 'text-slate-500'}`}>{t('welcomeBack')}</p>
+            <div className="mb-2">
+                {(() => {
+                    const user = dashboardProps.currentUser;
+                    const firstName = extractFirstName(user?.name, user?.email);
+                    const uid = user?.id || 'user';
+                    const seed = parseInt(
+                        sessionStorage.getItem('karuna_session_greeting_seed') ||
+                        localStorage.getItem(`karuna_login_greeting_count_${uid}`) ||
+                        '0',
+                        10
+                    ) || 0;
+                    const { salutation, subtitle, period } = getTimeGreeting(new Date().getHours(), seed);
+                    const PeriodIcon =
+                        period === 'morning' ? Sunrise :
+                        period === 'afternoon' ? Sun :
+                        period === 'evening' ? Sunset :
+                        Moon;
+                    const iconColor =
+                        period === 'morning' ? 'text-amber-500' :
+                        period === 'afternoon' ? 'text-orange-500' :
+                        period === 'evening' ? 'text-rose-400' :
+                        'text-indigo-400';
+
+                    return (
+                        <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-2.5">
+                                <PeriodIcon size={24} className={`${iconColor} shrink-0`} />
+                                <h1 className={`text-2xl md:text-3xl font-bold tracking-tight ${night ? 'text-white' : 'text-slate-900'}`}>
+                                    {salutation}{firstName ? `, ${firstName}` : ''}
+                                </h1>
+                            </div>
+                            <p className={`text-sm md:text-base ${night ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {subtitle || t('welcomeBack')}
+                            </p>
+                        </div>
+                    );
+                })()}
             </div>
 
             <Dashboard {...dashboardProps} />
