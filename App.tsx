@@ -753,6 +753,7 @@ export default function App() {
           advanceAmount: b.advanceAmount || 0,
           pendingBalance: Math.max(0, finalTotal - Math.max((b.totalPaid || 0), (b.advanceAmount || 0))),
           mealPlan: b.mealPlan, bookingPackage: b.bookingPackage,
+          additionalCharges: Array.isArray(b.additionalCharges) ? b.additionalCharges : undefined,
           notes: b.internalNotes || b.notes,
           externalId: b.externalId,
         };
@@ -1641,7 +1642,7 @@ export default function App() {
                 />
               }
             />
-            <Route path="dining" element={<FoodPage rooms={rooms} />} />
+            <Route path="dining" element={<FoodPage rooms={rooms} bookings={bookings} isAdmin={isAdmin} onOrderDelivered={fetchBookings} />} />
             <Route path="marketing" element={renderAdminRoute(<MarketingPage />)} />
             <Route path="house-rules" element={renderAdminRoute(<HouseRulesPage />)} />
             <Route path="finance" element={renderAdminRoute(<FinancePage rooms={rooms} />)} />

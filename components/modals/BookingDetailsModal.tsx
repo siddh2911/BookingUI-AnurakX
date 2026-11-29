@@ -159,6 +159,33 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                     </div>
                 </div>
 
+                {/* Folio Extras & In-Room Dining Charges */}
+                {booking.additionalCharges && booking.additionalCharges.length > 0 && (
+                    <div className="p-3.5 rounded-xl border border-indigo-100 bg-indigo-50/40 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                                Folio Extras &amp; Dining
+                            </h4>
+                            <span className="text-xs font-bold text-indigo-900">
+                                ₹{booking.additionalCharges.reduce((s, c) => s + Number(c.amount || 0), 0).toLocaleString()}
+                            </span>
+                        </div>
+                        <div className="space-y-1">
+                            {booking.additionalCharges.map((charge, idx) => (
+                                <div key={charge.id ?? idx} className="flex items-center justify-between text-xs text-slate-700">
+                                    <span className="truncate pr-2">
+                                        <span className="font-semibold text-indigo-800">{charge.category || 'Extra'}:</span>{' '}
+                                        {charge.description}
+                                    </span>
+                                    <span className="font-semibold text-slate-900 shrink-0">
+                                        ₹{Number(charge.amount || 0).toLocaleString()}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Dynamic UPI Pay Balance QR */}
                 {pendingBalance > 0 && upiConfig.vpa && (
                     <UpiQr

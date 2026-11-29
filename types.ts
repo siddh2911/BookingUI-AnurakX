@@ -83,7 +83,7 @@ export interface Booking {
   advanceAmount?: number;
   payments?: Payment[];
   pendingBalance?: number;
-  additionalCharges?: { description: string; amount: number }[];
+  additionalCharges?: { id?: number; category?: string; description: string; amount: number; createdAt?: string }[];
   mealPlan?: string;
   bookingPackage?: string;
   notes?: string;
