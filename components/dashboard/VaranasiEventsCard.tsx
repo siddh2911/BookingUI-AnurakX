@@ -34,7 +34,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   const night = theme === 'night';
 
   const [data, setData] = useState<VaranasiEventsResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<'events' | 'news'>('events');
+  const [activeTab, setActiveTab] = useState<'weekly' | 'events' | 'news'>('weekly');
   const [newsTopicFilter, setNewsTopicFilter] = useState<string>('ALL');
   const [newsSearch, setNewsSearch] = useState<string>('');
   const [visibleNewsCount, setVisibleNewsCount] = useState<number>(15);
@@ -152,6 +152,19 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
               night ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200/70'
             }`}
           >
+            <button
+              type="button"
+              onClick={() => setActiveTab('weekly')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition ${
+                activeTab === 'weekly'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : night
+                    ? 'text-slate-400 hover:text-white'
+                    : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Flame size={13} /> This &amp; Next Week ({(data?.thisWeekEvents?.length || 0) + (data?.nextWeekEvents?.length || 0)})
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab('events')}
@@ -296,6 +309,100 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
       {/* Body */}
       {isLoading && !data ? (
         <div className="py-12 text-center text-sm text-slate-400">Loading Varanasi events &amp; news...</div>
+      ) : activeTab === 'weekly' ? (
+        <div className="space-y-5">
+          {/* Quick Social & Event Discovery Bar (Instagram, Facebook, AllEvents, BookMyShow) */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+              Live Social &amp; Tickets:
+            </span>
+            {[
+              { label: 'Instagram #VaranasiEvents', url: 'https://www.instagram.com/explore/tags/varanasievents/' },
+              { label: 'Facebook Events Varanasi', url: 'https://www.facebook.com/events/explore/varanasi/' },
+              { label: 'AllEvents Varanasi', url: 'https://allevents.in/varanasi/this-week' },
+              { label: 'BookMyShow Varanasi', url: 'https://in.bookmyshow.com/explore/events-varanasi' },
+            ].map((s) => (
+              <a
+                key={s.label}
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                  night
+                    ? 'bg-slate-800 border-slate-700 text-slate-300 hover:border-amber-400'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-900'
+                }`}
+              >
+                {s.label} <ExternalLink size={10} />
+              </a>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {[
+              { heading: 'Happening This Week (Next 7 Days)', items: data?.thisWeekEvents || [] },
+              { heading: 'Happening Next Week (Days 7–14)', items: data?.nextWeekEvents || [] },
+            ].map((col) => (
+              <div
+                key={col.heading}
+                className={`p-4 rounded-xl border ${
+                  night ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50/70 border-slate-200/70'
+                }`}
+              >
+                <h3 className={`text-xs font-black uppercase tracking-wider mb-3 ${night ? 'text-amber-400' : 'text-slate-700'}`}>
+                  {col.heading} ({col.items.length})
+                </h3>
+                {col.items.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-4">
+                    No dated events detected in headlines for this window yet. Check the City News tab or social links above.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {col.items.map((ev, i) => (
+                      <div
+                        key={i}
+                        className={`p-3 rounded-xl border ${
+                          night ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-slate-200/70'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                            {ev.eventDate}
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-400">{ev.source}</span>
+                        </div>
+                        {ev.link ? (
+                          <a
+                            href={ev.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`text-sm font-bold hover:text-blue-600 inline-flex items-center gap-1 ${
+                              night ? 'text-white' : 'text-slate-900'
+                            }`}
+                          >
+                            {ev.title} <ExternalLink size={12} className="shrink-0" />
+                          </a>
+                        ) : (
+                          <p className={`text-sm font-bold ${night ? 'text-white' : 'text-slate-900'}`}>{ev.title}</p>
+                        )}
+                        {ev.note && <p className="text-[11px] text-slate-500 mt-1">{ev.note}</p>}
+                        {isAdmin && ev.suggestedBoostPct > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openQuickAdjust(ev.suggestedBoostPct)}
+                            className="mt-2 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800"
+                          >
+                            Apply +{ev.suggestedBoostPct}% Rate
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       ) : activeTab === 'events' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {(data?.upcomingEvents || []).map((ev, idx) => (
@@ -350,7 +457,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap gap-1.5">
-              {['ALL', 'SURGE', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Weather & Traffic', 'Pilgrimage Circuit', 'Hindi Local'].map((pill) => (
+              {['ALL', 'SURGE', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Concerts & Social', 'Weather & Traffic', 'Pilgrimage Circuit', 'This & Next Month', 'Hindi Local'].map((pill) => (
                 <button
                   key={pill}
                   type="button"

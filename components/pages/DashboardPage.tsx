@@ -1,89 +1,328 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import Dashboard from '../dashboard/Dashboard';
 import VaranasiEventsCard from '../dashboard/VaranasiEventsCard';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { Sparkles, ArrowRight, Instagram, CheckCircle, XCircle, Clock } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import {
+    ArrowRight,
+    Calendar,
+    Flame,
+    TrendingUp,
+    ExternalLink,
+    Sparkles,
+    Heart,
+} from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
+import {
+    getVaranasiEvents,
+    VaranasiEventsResponse,
+    WeeklyVaranasiEvent,
+} from '../../services/marketApi';
+
+const formatShortDate = (iso: string): string => {
+    const trimmed = iso.trim();
+    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return trimmed;
+    const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
+
+const formatEventDateRange = (raw: string): string => {
+    if (!raw) return '';
+    if (raw.includes('→')) {
+        const [start, end] = raw.split('→');
+        return `${formatShortDate(start)} – ${formatShortDate(end)}`;
+    }
+    return formatShortDate(raw);
+};
 
 export default function DashboardPage({ dashboardProps }: { dashboardProps: any }) {
     const { t } = useLanguage();
     const { theme } = useTheme();
     const night = theme === 'night';
-    const [marketingStatus, setMarketingStatus] = useState<string>('none');
+    const [eventsData, setEventsData] = useState<VaranasiEventsResponse | null>(null);
 
     useEffect(() => {
-        if (!dashboardProps.isAdmin) return;
-        
-        const savedDate = localStorage.getItem('karuna_daily_post_date');
-        const savedStatus = localStorage.getItem('karuna_daily_post_status') || 'pending';
-        const today = new Date().toDateString();
+        let active = true;
+        getVaranasiEvents(false)
+            .then((res) => {
+                if (active) setEventsData(res);
+            })
+            .catch(() => {
+                // Non-blocking: VaranasiEventsCard below handles retry/error UI
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
-        if (savedDate !== today) {
-            setMarketingStatus('missing');
-        } else {
-            setMarketingStatus(savedStatus);
-        }
-    }, [dashboardProps.isAdmin]);
+    const thisWeek = eventsData?.thisWeekEvents ?? [];
+    const nextWeek = eventsData?.nextWeekEvents ?? [];
+    const weeklyHighlights: Array<{ event: WeeklyVaranasiEvent; isThisWeek: boolean }> = [
+        ...thisWeek.map((event) => ({ event, isThisWeek: true })),
+        ...nextWeek.map((event) => ({ event, isThisWeek: false })),
+    ].slice(0, 3);
+    const hasHighSurge = weeklyHighlights.some(({ event }) =>
+        ['EXTREME', 'HIGH', 'HIGH_SURGE'].includes(event.impactLevel)
+    );
+    const maxBoost = weeklyHighlights.reduce(
+        (max, { event }) => Math.max(max, event.suggestedBoostPct || 0),
+        0
+    );
+    const fallbackHeadline =
+        eventsData?.upcomingEvents?.[0]?.name ||
+        eventsData?.newsFeed?.[0]?.title ||
+        null;
+
+    const scrollToEventsRadar = () => {
+        document.getElementById('varanasi-events-radar')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+        });
+    };
 
     return (
         <div className="flex flex-col gap-6">
-            {dashboardProps.isAdmin && marketingStatus !== 'none' && (
-                <div className={`p-6 rounded-2xl border flex flex-col md:flex-row items-center justify-between gap-6 transition-all duration-700 relative overflow-hidden group ${
-                    marketingStatus === 'scheduled' || marketingStatus === 'published' 
-                        ? (night ? 'bg-emerald-950/60 border-emerald-800/60 shadow-lg shadow-emerald-950/30' : 'bg-emerald-50/80 border-emerald-100 shadow-sm') :
-                    marketingStatus === 'rejected' 
-                        ? (night ? 'bg-red-950/60 border-red-800/60 shadow-lg shadow-red-950/30' : 'bg-red-50/80 border-red-100 shadow-sm') :
-                    (night ? 'bg-slate-800 border-slate-700 shadow-xl shadow-blue-900/20' : 'bg-white border-blue-100 shadow-[0_10px_40px_-10px_rgba(59,130,246,0.1)]')
-                }`}>
-                    {/* Background Decorative Blur */}
-                    <div className={`absolute top-0 right-0 w-64 h-64 blur-3xl opacity-[0.15] rounded-full -translate-y-1/2 translate-x-1/2 ${night ? 'bg-blue-500' : 'bg-blue-600'}`}></div>
-                    
-                    <div className="flex items-center gap-6 w-full md:w-auto relative z-10">
-                        <div className={`flex items-center justify-center w-14 h-14 rounded-2xl shadow-lg transition-transform duration-500 group-hover:scale-110 ${
-                            marketingStatus === 'scheduled' || marketingStatus === 'published' ? (night ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/30' : 'bg-emerald-600 text-white') :
-                            marketingStatus === 'rejected' ? (night ? 'bg-red-500/20 text-red-400 ring-1 ring-red-500/30' : 'bg-red-600 text-white') :
-                            'bg-blue-600 text-white shadow-blue-500/20 animate-pulse'
-                        }`}>
-                            {marketingStatus === 'scheduled' || marketingStatus === 'published' ? <CheckCircle size={28} /> :
-                             marketingStatus === 'rejected' ? <XCircle size={28} /> :
-                             <Sparkles size={28} />}
-                        </div>
-                        <div className="flex flex-col">
-                            <div className="flex items-center gap-3 mb-1">
-                                <h3 className={`text-xl font-black tracking-tight ${night ? 'text-white' : 'text-slate-900'}`}>
-                                    AI Marketing Assistant
-                                </h3>
-                                <span className={`text-[10px] px-2.5 py-1 rounded-lg font-black uppercase tracking-wider ${
-                                    marketingStatus === 'scheduled' || marketingStatus === 'published' ? (night ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/30' : 'bg-emerald-100 text-emerald-700') :
-                                    marketingStatus === 'rejected' ? (night ? 'bg-red-500/20 text-red-400 ring-1 ring-red-500/30' : 'bg-red-100 text-red-700') :
-                                    (night ? 'bg-blue-500/20 text-blue-300 ring-1 ring-blue-500/40' : 'bg-blue-600 text-white')
-                                }`}>
-                                    {marketingStatus === 'scheduled' || marketingStatus === 'published' ? 'Scheduled' :
-                                     marketingStatus === 'rejected' ? 'Needs Attention' :
-                                     'Action Required'}
-                                </span>
-                            </div>
-                            <p className={`text-sm font-medium leading-relaxed ${night ? 'text-slate-300' : 'text-slate-500'}`}>
-                                {marketingStatus === 'scheduled' || marketingStatus === 'published' ? "Today's Instagram post is ready to go." :
-                                 marketingStatus === 'rejected' ? "You discarded the draft. Generate a new one?" :
-                                 "Your daily Instagram post has been drafted and is awaiting your approval."}
-                            </p>
-                        </div>
-                    </div>
-                    <Link 
-                        to="/marketing" 
-                        className={`relative z-10 w-full md:w-auto px-8 py-3.5 rounded-xl text-sm font-black transition-all flex items-center justify-center gap-3 active:scale-95 ${
-                            marketingStatus === 'scheduled' || marketingStatus === 'published' 
-                                ? (night ? 'bg-slate-800 text-emerald-400 border border-slate-700 hover:bg-slate-700' : 'bg-white text-emerald-700 hover:bg-emerald-50 border border-emerald-100 shadow-sm') :
-                            marketingStatus === 'rejected'
-                                ? (night ? 'bg-slate-800 text-red-400 border border-slate-700 hover:bg-slate-700' : 'bg-white text-red-700 hover:bg-red-50 border border-red-100 shadow-sm') :
-                            (night ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-900/30' : 'bg-slate-950 text-white hover:bg-slate-800 shadow-xl')
+            {eventsData && (weeklyHighlights.length > 0 || fallbackHeadline) && (
+                <motion.section
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: 'easeOut' }}
+                    className={`relative overflow-hidden rounded-2xl border backdrop-blur-2xl transition-all duration-500 ${
+                        night
+                            ? 'bg-slate-900/75 border-slate-700/60 shadow-[0_8px_32px_-8px_rgba(0,0,0,0.45)]'
+                            : 'bg-white/75 border-white/90 shadow-[0_4px_24px_-6px_rgba(15,23,42,0.06)] hover:shadow-[0_12px_36px_-8px_rgba(15,23,42,0.09)]'
+                    }`}
+                >
+                    {/* Subtle luminous top accent hairline */}
+                    <div
+                        className={`h-[2px] w-full bg-gradient-to-r ${
+                            hasHighSurge
+                                ? 'from-amber-400 via-rose-400 to-indigo-500'
+                                : 'from-blue-500 via-indigo-400 to-emerald-400'
                         }`}
-                    >
-                        {marketingStatus === 'scheduled' || marketingStatus === 'published' ? 'View Schedule' : 'Review Post'} <ArrowRight size={18} />
-                    </Link>
-                </div>
+                    />
+
+                    {/* Soft ambient background orbs matching StatCard */}
+                    <div
+                        className={`pointer-events-none absolute -top-16 -right-12 w-56 h-56 rounded-full blur-3xl ${
+                            hasHighSurge
+                                ? night
+                                    ? 'bg-amber-500/10'
+                                    : 'bg-amber-400/10'
+                                : night
+                                ? 'bg-blue-500/10'
+                                : 'bg-blue-400/10'
+                        }`}
+                    />
+                    <div
+                        className={`pointer-events-none absolute -bottom-16 -left-12 w-48 h-48 rounded-full blur-3xl ${
+                            night ? 'bg-indigo-500/10' : 'bg-indigo-400/10'
+                        }`}
+                    />
+
+                    <div className="relative z-10 p-5 md:p-6 flex flex-col gap-4">
+                        {/* Top Header Row */}
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                                <div
+                                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-md ${
+                                        hasHighSurge
+                                            ? 'bg-gradient-to-br from-amber-500 to-rose-500 text-white shadow-amber-500/20'
+                                            : 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-blue-500/20'
+                                    }`}
+                                >
+                                    {hasHighSurge ? <Flame size={20} /> : <Sparkles size={20} />}
+                                </div>
+
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span
+                                            className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] ${
+                                                night ? 'text-slate-400' : 'text-slate-500'
+                                            }`}
+                                        >
+                                            <span
+                                                className={`w-1.5 h-1.5 rounded-full ${
+                                                    eventsData.feedLive
+                                                        ? 'bg-emerald-500 animate-pulse'
+                                                        : 'bg-amber-500'
+                                                }`}
+                                            />
+                                            Varanasi Demand Radar
+                                        </span>
+                                        {(thisWeek.length > 0 || nextWeek.length > 0) && (
+                                            <span
+                                                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                                                    night
+                                                        ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                                                        : 'bg-slate-100/90 text-slate-600 border border-slate-200/70'
+                                                }`}
+                                            >
+                                                {thisWeek.length} this week · {nextWeek.length} next week
+                                            </span>
+                                        )}
+                                        {maxBoost > 0 && (
+                                            <span
+                                                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                                                    night
+                                                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                                                }`}
+                                            >
+                                                <TrendingUp size={11} />
+                                                Up to +{maxBoost}% rate boost
+                                            </span>
+                                        )}
+                                    </div>
+                                    <h3
+                                        className={`text-base md:text-lg font-bold tracking-tight mt-0.5 ${
+                                            night ? 'text-white' : 'text-slate-900'
+                                        }`}
+                                    >
+                                        Upcoming Events &amp; Lagan Muhurat Alerts
+                                    </h3>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={scrollToEventsRadar}
+                                className={`group/btn shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs md:text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
+                                    night
+                                        ? 'bg-white text-slate-900 hover:bg-slate-100 shadow-lg shadow-black/20'
+                                        : 'bg-slate-900 text-white hover:bg-slate-800 shadow-md shadow-slate-900/10'
+                                }`}
+                            >
+                                <span>Explore &amp; Adjust Rates</span>
+                                <ArrowRight
+                                    size={15}
+                                    className="transition-transform duration-200 group-hover/btn:translate-x-0.5"
+                                />
+                            </button>
+                        </div>
+
+                        {/* Premium Mini Event Cards Grid */}
+                        {weeklyHighlights.length > 0 ? (
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                {weeklyHighlights.map(({ event: ev, isThisWeek }, idx) => {
+                                    const isWedding = ev.title.toLowerCase().includes('lagan');
+                                    const cardInner = (
+                                        <>
+                                            <div className="flex items-center justify-between gap-2 mb-2">
+                                                <span
+                                                    className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                                                        isThisWeek
+                                                            ? night
+                                                                ? 'bg-rose-500/15 text-rose-300 border border-rose-500/25'
+                                                                : 'bg-rose-50 text-rose-700 border border-rose-200/70'
+                                                            : night
+                                                            ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25'
+                                                            : 'bg-indigo-50 text-indigo-700 border border-indigo-200/70'
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className={`w-1.5 h-1.5 rounded-full ${
+                                                            isThisWeek ? 'bg-rose-500' : 'bg-indigo-500'
+                                                        }`}
+                                                    />
+                                                    {isThisWeek ? 'This Week' : 'Next Week'}
+                                                </span>
+
+                                                {ev.suggestedBoostPct > 0 && (
+                                                    <span
+                                                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                                                            night
+                                                                ? 'bg-amber-500/15 text-amber-300'
+                                                                : 'bg-amber-50 text-amber-700'
+                                                        }`}
+                                                    >
+                                                        +{ev.suggestedBoostPct}%
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <p
+                                                className={`text-sm font-semibold leading-snug line-clamp-2 flex items-start gap-1.5 ${
+                                                    night ? 'text-slate-100' : 'text-slate-800'
+                                                }`}
+                                            >
+                                                {isWedding && (
+                                                    <Heart
+                                                        size={13}
+                                                        className={`shrink-0 mt-0.5 ${
+                                                            night ? 'text-rose-400' : 'text-rose-500'
+                                                        }`}
+                                                    />
+                                                )}
+                                                <span className="line-clamp-2">{ev.title}</span>
+                                                {ev.link && (
+                                                    <ExternalLink
+                                                        size={12}
+                                                        className="shrink-0 mt-0.5 opacity-40 group-hover/card:opacity-90 transition-opacity"
+                                                    />
+                                                )}
+                                            </p>
+
+                                            <div
+                                                className={`mt-2.5 pt-2 border-t flex items-center justify-between gap-2 text-[11px] ${
+                                                    night
+                                                        ? 'border-slate-700/60 text-slate-400'
+                                                        : 'border-slate-100 text-slate-500'
+                                                }`}
+                                            >
+                                                <span className="inline-flex items-center gap-1 font-medium shrink-0">
+                                                    <Calendar size={11} className="opacity-70" />
+                                                    {formatEventDateRange(ev.eventDate)}
+                                                </span>
+                                                <span className="truncate opacity-80">{ev.source}</span>
+                                            </div>
+                                        </>
+                                    );
+
+                                    const tileClasses = `group/card flex flex-col justify-between p-3.5 rounded-xl border transition-all duration-300 hover:-translate-y-0.5 ${
+                                        night
+                                            ? 'bg-slate-800/60 border-slate-700/60 hover:border-slate-600 hover:bg-slate-800/90'
+                                            : 'bg-white/80 border-slate-200/70 hover:border-slate-300 hover:bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-md'
+                                    }`;
+
+                                    return ev.link ? (
+                                        <a
+                                            key={`${ev.title}-${idx}`}
+                                            href={ev.link}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className={tileClasses}
+                                        >
+                                            {cardInner}
+                                        </a>
+                                    ) : (
+                                        <div
+                                            key={`${ev.title}-${idx}`}
+                                            onClick={scrollToEventsRadar}
+                                            role="button"
+                                            tabIndex={0}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') scrollToEventsRadar();
+                                            }}
+                                            className={`${tileClasses} cursor-pointer`}
+                                        >
+                                            {cardInner}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <p
+                                className={`text-sm font-medium ${
+                                    night ? 'text-slate-300' : 'text-slate-600'
+                                }`}
+                            >
+                                {fallbackHeadline}
+                            </p>
+                        )}
+                    </div>
+                </motion.section>
             )}
 
             <div className="mb-6">
@@ -93,10 +332,12 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
 
             <Dashboard {...dashboardProps} />
 
-            <VaranasiEventsCard
-                rooms={dashboardProps.rooms}
-                isAdmin={dashboardProps.isAdmin}
-            />
+            <div id="varanasi-events-radar" className="scroll-mt-6">
+                <VaranasiEventsCard
+                    rooms={dashboardProps.rooms}
+                    isAdmin={dashboardProps.isAdmin}
+                />
+            </div>
         </div>
     );
 }

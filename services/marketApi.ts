@@ -22,11 +22,25 @@ export interface VaranasiNewsItem {
   suggestedBoostPct: number;
 }
 
+export interface WeeklyVaranasiEvent {
+  title: string;
+  eventDate: string;
+  source: string;
+  origin: 'CALENDAR' | 'NEWS' | string;
+  topic?: string;
+  link?: string | null;
+  impactLevel: string;
+  suggestedBoostPct: number;
+  note?: string;
+}
+
 export interface VaranasiEventsResponse {
   city: string;
   area: string;
   fetchedAt: string;
   feedLive: boolean;
+  thisWeekEvents?: WeeklyVaranasiEvent[];
+  nextWeekEvents?: WeeklyVaranasiEvent[];
   upcomingEvents: VaranasiUpcomingEvent[];
   newsFeed: VaranasiNewsItem[];
 }
