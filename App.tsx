@@ -9,6 +9,7 @@ import { parseVoiceCommand } from './services/voiceParser';
 import { parseVoiceCommandWithAI } from './services/aiVoiceService';
 import { csrfHeaders, getCsrfToken } from './services/csrf';
 import { APP_VERSION, DASHBOARD_RELOAD_KEY, GOOGLE_LOGIN_STARTED_KEY } from './appVersion';
+import { normalizeDateInIST, diffDays, addDays, formatYmd } from './lib/dateUtils';
 
 axios.defaults.withCredentials = true;
 axios.defaults.xsrfCookieName = 'XSRF-TOKEN';
@@ -171,18 +172,8 @@ const PermissionSyncMessage = () => (
 
 export default function App() {
 
-  const formatLocalDate = (date: Date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-  const normalizeDateString = (dateInput: string) => {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
-      return dateInput;
-    }
-    return formatLocalDate(new Date(dateInput));
-  };
+  const formatLocalDate = (date: Date) => formatYmd(date);
+  const normalizeDateString = (dateInput: string) => normalizeDateInIST(dateInput);
 
 
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -210,6 +201,9 @@ export default function App() {
   }, []);
 
   const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
+  const [isBookingsLoading, setIsBookingsLoading] = useState<boolean>(true);
+  const [bookingsError, setBookingsError] = useState<string | null>(null);
+  const [lastBookingsFetchedAt, setLastBookingsFetchedAt] = useState<Date | null>(null);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [currentUser, setCurrentUser] = useState<User>({ id: 'u_1', name: 'Mock User', role: 'View' });
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -669,6 +663,8 @@ export default function App() {
   }, []);
 
   const fetchBookings = useCallback(async () => {
+    setIsBookingsLoading(true);
+    setBookingsError(null);
     try {
       // Ensure room inventory is loaded from /allRooms before mapping bookings
       let knownRooms = roomsRef.current.length > 0 ? [...roomsRef.current] : await fetchRooms();
@@ -719,12 +715,12 @@ export default function App() {
 
         const bIn = b.checkInDate;
         const bOut = b.checkOutDate;
-        const nights = (bIn && bOut) ? Math.max(1, Math.ceil((new Date(bOut).getTime() - new Date(bIn).getTime()) / (1000 * 60 * 60 * 24))) : 1;
+        const nights = (bIn && bOut) ? Math.max(1, diffDays(bIn, bOut)) : 1;
         
         const sources = (b.bookingSources || []).map((s: any) => {
           const sStart = s.startDate || b.checkInDate;
           const sEnd = s.endDate || b.checkOutDate;
-          const sNights = (sStart && sEnd) ? Math.max(1, Math.ceil((new Date(sEnd).getTime() - new Date(sStart).getTime()) / (1000 * 60 * 60 * 24))) : 1;
+          const sNights = (sStart && sEnd) ? Math.max(1, diffDays(sStart, sEnd)) : 1;
           return { ...s, nightlyRate: s.nightlyRate != null ? s.nightlyRate : ((Number(s.amount) || 0) / sNights) };
         });
 
@@ -769,6 +765,7 @@ export default function App() {
         setRooms(knownRooms);
       }
       setBookings(transformedBookings);
+      setLastBookingsFetchedAt(new Date());
 
       // Map cleanStatus from allBooking response onto rooms & housekeeping
       const cleanStatusMap = new Map<number, string>();
@@ -833,8 +830,11 @@ export default function App() {
           return hasChanged ? updated : prev;
         });
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error fetching bookings:', error);
+      setBookingsError(error?.message || 'Failed to load bookings.');
+    } finally {
+      setIsBookingsLoading(false);
     }
   }, []); // Only fetchMaintenanceTickets and initial setup depend on this now. roomsRef handles the lookup.
 
@@ -1178,7 +1178,7 @@ export default function App() {
     }
   }, [rooms, today, bookings, isAdmin, setEditingBookingId, setNewBookingData, setIsBookingModalOpen]);
 
-  const handleOpenNewBooking = useCallback((preSelectedDate?: Date) => {
+  const handleOpenNewBooking = useCallback((preSelectedDate?: Date, preSelectedRoomId?: number, preSelectedCheckOut?: Date) => {
     if (!isAdmin) {
       alert("Access Denied: View-only access cannot create new bookings.");
       return;
@@ -1186,11 +1186,14 @@ export default function App() {
     setEditingBookingId(null);
     setOriginalAdvanceForEditing(0);
     setOriginalTotalForEditing(0);
-    const defaultRoom = rooms.find(r => r.status === RoomStatus.AVAILABLE);
+    const matchedRoom = preSelectedRoomId != null ? rooms.find(r => r.id === preSelectedRoomId) : undefined;
+    const defaultRoom = matchedRoom || rooms.find(r => r.status === RoomStatus.AVAILABLE) || rooms[0];
+    const checkInDateObj = preSelectedDate ? new Date(preSelectedDate.getFullYear(), preSelectedDate.getMonth(), preSelectedDate.getDate()) : new Date();
+    const checkOutDateObj = preSelectedCheckOut || addDays(checkInDateObj, 1);
     setNewBookingData({
       guestName: '', guestEmail: '', guestPhone: '', hotelId: DEFAULT_HOTEL_ID,
-      checkIn: preSelectedDate ? formatLocalDate(preSelectedDate) : today,
-      checkOut: preSelectedDate ? formatLocalDate(new Date(preSelectedDate.getTime() + 86400000)) : formatLocalDate(new Date(Date.now() + 86400000)),
+      checkIn: preSelectedDate ? formatLocalDate(checkInDateObj) : today,
+      checkOut: formatLocalDate(checkOutDateObj),
       roomId: defaultRoom?.id || '', advance: 0, roomRate: defaultRoom?.pricePerNight || 0,
       source: BookingSource.DIRECT, sources: [{ source: BookingSource.DIRECT, nightlyRate: defaultRoom?.pricePerNight || 0 }], paymentMethod: PaymentMethod.CASH, notes: '',
       manualTotal: undefined,
@@ -1202,7 +1205,7 @@ export default function App() {
       ]
     });
     setIsBookingModalOpen(true);
-  }, [rooms, today, setEditingBookingId, setNewBookingData, setIsBookingModalOpen]);
+  }, [rooms, today, isAdmin, setEditingBookingId, setNewBookingData, setIsBookingModalOpen]);
 
   const [isViewOnlyMode, setIsViewOnlyMode] = useState(false);
 
@@ -1581,7 +1584,15 @@ export default function App() {
     isAdmin,
     bookings,
     rooms,
-    onEditBooking: handleEditBooking
+    onEditBooking: handleEditBooking,
+    onNewBooking: handleOpenNewBooking,
+    onUpdateStatus: updateBookingStatus,
+    onAddPayment: async (booking: Booking) => { setSelectedBooking(booking); await fetchBookingPayments(booking.id); setIsPaymentModalOpen(true); },
+    isRevenueVisible,
+    isLoading: isBookingsLoading,
+    error: bookingsError,
+    lastFetchedAt: lastBookingsFetchedAt,
+    onRefresh: fetchBookings,
   };
 
   const isVerifying = isAuthenticated && !isRoleVerified && authRetryCount < 6;

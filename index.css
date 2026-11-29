@@ -4,11 +4,19 @@
 
 @layer base {
     body {
-        @apply bg-slate-50 text-slate-900 transition-colors duration-300;
+        font-family: 'Inter', sans-serif;
+        background-color: #FAFAFA;
+        color: #0f172a;
+        @apply transition-colors duration-300;
     }
-    
+
+    h1, h2, h3 {
+        font-family: 'Playfair Display', serif;
+    }
+
     [data-theme='night'] body {
-        @apply bg-slate-950 text-white;
+        background-color: #08080c;
+        color: #f8fafc;
     }
     
     * {
