@@ -111,6 +111,8 @@ export interface AuditLog {
 export interface User {
   id: string;
   name: string;
+  email?: string;
+  avatar?: string;
   role: 'Administrator' | 'Manager' | 'Receptionist' | 'Housekeeping' | 'View';
 }
 

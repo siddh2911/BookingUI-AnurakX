@@ -2,6 +2,120 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
 import { Booking, Room } from '../types';
+import { MonthlyPnlReport } from './financeApi';
+
+export const generateOwnerStatementPdf = (pnl: MonthlyPnlReport) => {
+    const doc = new jsPDF();
+    const primary: [number, number, number] = [15, 23, 42];
+    const secondary: [number, number, number] = [71, 85, 105];
+    const accent: [number, number, number] = [79, 70, 229];
+    const fmt = (n: number) => `INR ${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+    doc.setFontSize(22);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...primary);
+    doc.text((pnl.hotelName || 'KARUNA VILLA').toUpperCase(), 14, 22);
+
+    doc.setFontSize(11);
+    doc.setTextColor(...accent);
+    doc.text(`MONTHLY OWNER STATEMENT & P&L — ${pnl.month}`, 14, 29);
+
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...secondary);
+    doc.text(`Generated: ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`, 196, 22, { align: 'right' });
+
+    doc.setDrawColor(...primary);
+    doc.setLineWidth(0.35);
+    doc.line(14, 34, 196, 34);
+
+    // 1. Executive Summary Table
+    autoTable(doc, {
+        startY: 40,
+        head: [['Metric', 'Amount']],
+        body: [
+            ['Cash Collected (Payments - Refunds)', fmt(pnl.collectedTotal)],
+            ['Accrued Revenue (Prorated Room Nights)', fmt(pnl.accruedTotal)],
+            ['Total Operating Expenses', fmt(pnl.expensesTotal)],
+            ['Estimated OTA Commissions (Reference)', fmt(pnl.estimatedOtaCommissionTotal)],
+            ['Net Cash Flow (Collected - Expenses)', fmt(pnl.netCash)],
+            ['Net Operating Income (Accrued - Expenses)', fmt(pnl.netAccrual)],
+            ['Outstanding Receivables (Checked-Out Unpaid)', fmt(pnl.outstandingReceivables)],
+        ],
+        theme: 'grid',
+        headStyles: { fillColor: primary, textColor: [255, 255, 255], fontStyle: 'bold' },
+        styles: { fontSize: 9.5, cellPadding: 3 },
+        columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } },
+    });
+
+    const afterSummaryY = (doc as any).lastAutoTable.finalY + 8;
+
+    // 2. Cash Collected by Method & Revenue by Channel
+    const cashRows = Object.entries(pnl.cashByMethod || {}).map(([m, v]) => [m, fmt(v)]);
+    const channelRows = Object.entries(pnl.revenueByChannel || {}).map(([ch, v]) => {
+        const estComm = pnl.estimatedCommissionByChannel?.[ch] || 0;
+        return [ch, fmt(v), estComm > 0 ? fmt(estComm) : '-'];
+    });
+
+    if (cashRows.length > 0) {
+        doc.setFontSize(11);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...primary);
+        doc.text('Cash Collected by Payment Method', 14, afterSummaryY);
+        autoTable(doc, {
+            startY: afterSummaryY + 3,
+            head: [['Payment Method', 'Net Cash']],
+            body: cashRows,
+            theme: 'striped',
+            headStyles: { fillColor: secondary },
+            styles: { fontSize: 9 },
+            columnStyles: { 1: { halign: 'right' } },
+        });
+    }
+
+    const afterCashY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 8 : afterSummaryY;
+    if (channelRows.length > 0) {
+        doc.setFontSize(11);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...primary);
+        doc.text('Accrued Revenue & Estimated Commission by Channel', 14, afterCashY);
+        autoTable(doc, {
+            startY: afterCashY + 3,
+            head: [['Channel', 'Accrued Revenue', 'Est. OTA Commission']],
+            body: channelRows,
+            theme: 'striped',
+            headStyles: { fillColor: secondary },
+            styles: { fontSize: 9 },
+            columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+        });
+    }
+
+    const afterChannelY = (doc as any).lastAutoTable ? (doc as any).lastAutoTable.finalY + 8 : afterCashY;
+    const expenseRows = (pnl.expenses || []).map((e) => [
+        e.date,
+        e.category,
+        e.roomNumber ? `Room ${e.roomNumber}` : 'Property',
+        e.method || 'Cash',
+        e.notes || '-',
+        fmt(e.amount),
+    ]);
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...primary);
+    doc.text('Itemized Operating Expenses', 14, afterChannelY);
+    autoTable(doc, {
+        startY: afterChannelY + 3,
+        head: [['Date', 'Category', 'Scope', 'Method', 'Notes', 'Amount']],
+        body: expenseRows.length > 0 ? expenseRows : [['-', 'No expenses recorded this month', '-', '-', '-', fmt(0)]],
+        theme: 'striped',
+        headStyles: { fillColor: primary },
+        styles: { fontSize: 8.5 },
+        columnStyles: { 5: { halign: 'right', fontStyle: 'bold' } },
+    });
+
+    doc.save(`Karuna-Villa-Owner-Statement-${pnl.month}.pdf`);
+};
 
 export const generateInvoice = async (booking: Booking, room?: Room) => {
     const doc = new jsPDF();

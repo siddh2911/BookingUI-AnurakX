@@ -1,4 +1,4 @@
-import { Room, Booking, BookingStatus } from '../types';
+import { Room, RoomType, RoomStatus, Booking, BookingStatus } from '../types';
 import { API_BASE_URL } from '../constants/api';
 import { csrfHeaders } from './csrf';
 
@@ -9,6 +9,59 @@ import { RoomSchema } from './schemas';
 
 
 
+
+const mapRoomType = (raw?: string): RoomType => {
+  const upper = String(raw || '').trim().toUpperCase();
+  if (upper.includes('SUITE')) return RoomType.SUITE;
+  if (upper.includes('DELUXE')) return RoomType.DELUXE;
+  if (upper.includes('DOUBLE')) return RoomType.DOUBLE;
+  return RoomType.SINGLE;
+};
+
+const mapRoomStatus = (raw?: string): RoomStatus => {
+  const upper = String(raw || '').trim().toUpperCase();
+  if (upper === 'OCCUPIED' || upper === 'BOOKED') return RoomStatus.OCCUPIED;
+  if (upper === 'DIRTY') return RoomStatus.DIRTY;
+  if (upper === 'MAINTENANCE') return RoomStatus.MAINTENANCE;
+  return RoomStatus.AVAILABLE;
+};
+
+export const getAllRooms = async (signal?: AbortSignal): Promise<Room[]> => {
+  const response = await fetch(`${API_BASE_URL}/allRooms?t=${Date.now()}`, {
+    redirect: 'manual',
+    credentials: 'include',
+    signal,
+  });
+
+  if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 302 || response.status === 401 || response.status === 403) {
+    throw new Error('AUTH_EXPIRED');
+  }
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({ message: 'Failed to fetch rooms' }));
+    throw new Error(errorData.message || 'Failed to fetch rooms');
+  }
+
+  const data: any[] = await response.json();
+  return (Array.isArray(data) ? data : []).map((room: any) => {
+    const roomNum = String(room.roomNumber ?? room.number ?? room.id);
+    const parsedId = Number(room.id);
+    return {
+      id: Number.isFinite(parsedId) ? parsedId : Number(roomNum) || 0,
+      hotelId: room.hotelId ?? room.hotel?.id,
+      number: roomNum,
+      type: mapRoomType(room.type),
+      pricePerNight: Number(room.pricePerNight) || 3500,
+      status: mapRoomStatus(room.status),
+      cleanStatus: room.cleanStatus || 'CLEAN',
+      amenities: Array.isArray(room.amenities) && room.amenities.length > 0
+        ? room.amenities
+        : mapRoomType(room.type) === RoomType.SUITE
+          ? ['WiFi', 'TV', 'Mini Bar', 'Jacuzzi', 'Balcony']
+          : ['WiFi', 'TV'],
+    };
+  });
+};
 
 export const getAvailableRooms = async (
   options: { startDate: string, endDate: string, hotelId?: number, signal?: AbortSignal }

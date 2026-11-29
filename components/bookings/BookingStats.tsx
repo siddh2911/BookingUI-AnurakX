@@ -19,7 +19,7 @@ const BookingStats: React.FC<BookingStatsProps> = ({ bookings, className, compac
 
             if (mode === 'revenue' && b.status === 'Cancelled') return;
 
-            const bookingSources = (b as any).sources || [{ source: b.source || 'Direct', nightlyRate: 0, amount: 0, startDate: b.checkInDate, endDate: b.checkOutDate }];
+            const bookingSources = (b as any).sources || [{ source: (b as any).source || 'Direct', nightlyRate: 0, amount: 0, startDate: b.checkInDate, endDate: b.checkOutDate }];
 
             bookingSources.forEach((s: any) => {
                 const sourceName = s.source || 'Direct';

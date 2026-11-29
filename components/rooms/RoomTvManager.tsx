@@ -677,14 +677,14 @@ const RoomTvManager: React.FC<RoomTvManagerProps> = ({ rooms }) => {
                                     <button
                                         key={r.id}
                                         type="button"
-                                        onClick={() => setSettingsScope(r.roomNumber)}
+                                        onClick={() => setSettingsScope(r.number)}
                                         className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
-                                            settingsScope === r.roomNumber
+                                            settingsScope === r.number
                                                 ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                                 : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                                         }`}
                                     >
-                                        Room {r.roomNumber}
+                                        Room {r.number}
                                     </button>
                                 ))}
                             </div>

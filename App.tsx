@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
-import { getAvailabilityForecast, syncRoomTv } from './services/api';
+import { getAllRooms, getAvailabilityForecast, syncRoomTv } from './services/api';
 import { API_BASE_URL, DEFAULT_HOTEL_ID } from './constants/api';
-import { Room, Booking, AuditLog, User, RoomStatus, BookingStatus, BookingSource, PaymentMethod, PaymentType, Payment, HousekeepingTask, HousekeepingStatus, MaintenanceTicket } from './types';
+import { Room, RoomType, Booking, AuditLog, User, RoomStatus, BookingStatus, BookingSource, PaymentMethod, PaymentType, Payment, HousekeepingTask, HousekeepingStatus, MaintenanceTicket } from './types';
 import axios from 'axios';
 import { parseVoiceCommand } from './services/voiceParser';
 import { parseVoiceCommandWithAI } from './services/aiVoiceService';
@@ -185,9 +185,29 @@ export default function App() {
   };
 
 
-  const [rooms, setRooms] = useState<Room[]>(INITIAL_ROOMS);
-  const roomsRef = React.useRef(rooms);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const roomsRef = React.useRef<Room[]>([]);
   useEffect(() => { roomsRef.current = rooms; }, [rooms]);
+
+  const fetchRooms = useCallback(async (): Promise<Room[]> => {
+    try {
+      const apiRooms = await getAllRooms();
+      if (apiRooms.length > 0) {
+        roomsRef.current = apiRooms;
+        setRooms(apiRooms);
+        return apiRooms;
+      }
+      return roomsRef.current;
+    } catch (error: any) {
+      if (error?.message === 'AUTH_EXPIRED') {
+        setIsAuthenticated(false);
+        setIsUnauthorized(true);
+      } else {
+        console.error('Error fetching rooms from /allRooms:', error);
+      }
+      return roomsRef.current;
+    }
+  }, []);
 
   const [bookings, setBookings] = useState<Booking[]>(INITIAL_BOOKINGS);
   const [logs, setLogs] = useState<AuditLog[]>([]);
@@ -579,13 +599,34 @@ export default function App() {
 
   const today = formatLocalDate(new Date());
 
-  const [newBookingData, setNewBookingData] = useState({
+  const [newBookingData, setNewBookingData] = useState<{
+    guestName: string;
+    guestEmail: string;
+    guestPhone: string;
+    hotelId: number;
+    checkIn: string;
+    checkOut: string;
+    roomId: string | number;
+    advance: number;
+    roomRate: number;
+    source: BookingSource;
+    sources: any[];
+    paymentMethod: PaymentMethod;
+    notes: string;
+    manualTotal?: number | null;
+    mealPlan?: string;
+    bookingPackage?: string;
+    updateRoomTv?: boolean;
+    tvWelcomeMessage?: string;
+    sendWhatsAppNotification?: boolean;
+    additionalCharges: { category: string; amount: number }[];
+  }>({
     guestName: '', guestEmail: '', guestPhone: '', hotelId: DEFAULT_HOTEL_ID,
     checkIn: today,
     checkOut: formatLocalDate(new Date(Date.now() + 86400000)),
     roomId: '', advance: 0, roomRate: 0,
     source: BookingSource.DIRECT, sources: [{ source: BookingSource.DIRECT, nightlyRate: 0 }], paymentMethod: PaymentMethod.CASH, notes: '',
-    manualTotal: undefined as number | undefined | null,
+    manualTotal: undefined,
     additionalCharges: [
       { category: 'Cleaning Fee', amount: 0 },
       { category: 'Guest Service Fee', amount: 0 },
@@ -628,6 +669,9 @@ export default function App() {
 
   const fetchBookings = useCallback(async () => {
     try {
+      // Ensure room inventory is loaded from /allRooms before mapping bookings
+      let knownRooms = roomsRef.current.length > 0 ? [...roomsRef.current] : await fetchRooms();
+
       const response = await fetch(`${API_BASE_URL}/allBooking?t=${Date.now()}`, {
         redirect: 'manual',
         credentials: 'include'
@@ -642,12 +686,35 @@ export default function App() {
       if (!response.ok) throw new Error(`Failed: ${response.statusText}`);
       const data: any[] = await response.json();
 
+      let discoveredNewRooms = false;
       const transformedBookings: Booking[] = data.map(b => {
-        const room = roomsRef.current.find(r => String(r.number) === String(b.room));
-        const roomId = room ? room.id : -1;
+        const roomNumberStr = b.room != null ? String(b.room).trim() : '';
+        let room = knownRooms.find(
+          r => (roomNumberStr && String(r.number) === roomNumberStr) ||
+               (b.roomId != null && r.id === Number(b.roomId))
+        );
 
+        if (!room && roomNumberStr) {
+          // Dynamically register any backend room not yet in local state so conflict checks never miss it
+          const numericId = b.roomId != null && Number.isFinite(Number(b.roomId))
+            ? Number(b.roomId)
+            : (Number.isFinite(Number(roomNumberStr)) && Number(roomNumberStr) > 0
+                ? Number(roomNumberStr)
+                : 100000 + knownRooms.length + 1);
+          room = {
+            id: numericId,
+            hotelId: b.hotelId ?? b.hotel?.id ?? DEFAULT_HOTEL_ID,
+            number: roomNumberStr,
+            type: RoomType.SINGLE,
+            pricePerNight: Number(b.nightlyRate) || 3500,
+            status: RoomStatus.AVAILABLE,
+            amenities: ['WiFi', 'TV'],
+          };
+          knownRooms = [...knownRooms, room];
+          discoveredNewRooms = true;
+        }
 
-        if (roomId === -1) console.warn(`Could not map API room '${b.room}' to local rooms.`);
+        const roomId = room ? room.id : 0;
 
         const bIn = b.checkInDate;
         const bOut = b.checkOutDate;
@@ -695,6 +762,10 @@ export default function App() {
         return new Date(b.checkInDate).getTime() - new Date(a.checkInDate).getTime();
       });
 
+      if (discoveredNewRooms) {
+        roomsRef.current = knownRooms;
+        setRooms(knownRooms);
+      }
       setBookings(transformedBookings);
 
       // Map cleanStatus from allBooking response onto rooms & housekeeping
@@ -733,7 +804,9 @@ export default function App() {
               
             if (t.status !== newStatus) {
               hasChanged = true;
-              return { ...t, status: newStatus, priority: cs === 'DIRTY' || cs === 'MAINTENANCE' ? 'High' : 'Low' };
+              const nextPriority: HousekeepingTask['priority'] =
+                cs === 'DIRTY' || cs === 'MAINTENANCE' ? 'High' : 'Low';
+              return { ...t, status: newStatus, priority: nextPriority };
             }
             return t;
           });
@@ -967,14 +1040,14 @@ export default function App() {
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    fetchBookings();
+    fetchRooms().then(() => fetchBookings());
     const interval = setInterval(() => {
       if (!document.hidden) {
         fetchBookings();
       }
     }, 30000); // Regular refresh every 30 seconds while tab is visible
     return () => clearInterval(interval);
-  }, [isAuthenticated, fetchBookings]);
+  }, [isAuthenticated, fetchRooms, fetchBookings]);
 
 
   const handleVoiceCommand = useCallback(async (transcript: string): Promise<string> => {
@@ -1554,7 +1627,7 @@ export default function App() {
             <Route path="dining" element={<FoodPage rooms={rooms} />} />
             <Route path="marketing" element={renderAdminRoute(<MarketingPage />)} />
             <Route path="house-rules" element={renderAdminRoute(<HouseRulesPage />)} />
-            <Route path="finance" element={renderAdminRoute(<FinancePage />)} />
+            <Route path="finance" element={renderAdminRoute(<FinancePage rooms={rooms} />)} />
             <Route path="logs" element={renderAdminRoute(<LogsPage logs={logs} />)} />
             <Route path="channels" element={<ChannelManagerPage rooms={rooms} bookings={bookings} onRefreshBookings={fetchBookings} />} />
           </Route>

@@ -5,6 +5,7 @@ import { API_BASE_URL } from '../../constants/api';
 
 interface LoginPageProps {
     onLogin: () => void;
+    isUnauthorized?: boolean;
     errorCode?: string | null;
 }
 

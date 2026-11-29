@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Room, MaintenanceTicket, MaintenanceStatus, MaintenanceCategory, MaintenanceSeverity } from '../../types';
 import { Wrench, Zap, Monitor, Sofa, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import Modal from '../ui/Modal';
+import { createExpense, PAYMENT_METHODS } from '../../services/financeApi';
 
 interface MaintenanceBoardProps {
     rooms: Room[];
@@ -29,6 +30,12 @@ function DropletsIcon(props: any) {
 
 export default function MaintenanceBoard({ rooms, tickets, onUpdateTicket, onDeleteTicket }: MaintenanceBoardProps) {
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [resolvedTicketForCost, setResolvedTicketForCost] = useState<MaintenanceTicket | null>(null);
+    const [costAmount, setCostAmount] = useState('');
+    const [costMethod, setCostMethod] = useState('UPI');
+    const [costNotes, setCostNotes] = useState('');
+    const [isLoggingCost, setIsLoggingCost] = useState(false);
+    const [costError, setCostError] = useState<string | null>(null);
     const columns: MaintenanceStatus[] = ['Open', 'In Progress', 'Resolved'];
 
     const handleReportIssue = (e: React.FormEvent<HTMLFormElement>) => {
@@ -56,11 +63,49 @@ export default function MaintenanceBoard({ rooms, tickets, onUpdateTicket, onDel
         const ticketId = e.dataTransfer.getData('ticketId');
         const ticket = tickets.find(t => t.id === ticketId);
         if (ticket && ticket.status !== status) {
-            onUpdateTicket({
+            const updated: MaintenanceTicket = {
                 ...ticket,
                 status,
                 resolvedAt: status === 'Resolved' ? new Date().toISOString() : ticket.resolvedAt
+            };
+            onUpdateTicket(updated);
+            if (status === 'Resolved') {
+                setResolvedTicketForCost(updated);
+                setCostAmount('');
+                setCostMethod('UPI');
+                setCostNotes(`[${updated.category}] ${updated.description}`);
+                setCostError(null);
+            }
+        }
+    };
+
+    const handleLogMaintenanceCost = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!resolvedTicketForCost) return;
+        const amt = parseFloat(costAmount);
+        if (!Number.isFinite(amt) || amt <= 0) {
+            setCostError('Please enter a valid cost amount greater than 0.');
+            return;
+        }
+        setIsLoggingCost(true);
+        setCostError(null);
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        try {
+            await createExpense({
+                date: todayStr,
+                category: 'MAINTENANCE',
+                amount: amt,
+                method: costMethod,
+                roomNumber: resolvedTicketForCost.roomNumber,
+                maintenanceTaskId: resolvedTicketForCost.id,
+                notes: costNotes.trim() || resolvedTicketForCost.description,
             });
+            setResolvedTicketForCost(null);
+        } catch (err: any) {
+            setCostError(err?.message || 'Failed to log maintenance expense.');
+        } finally {
+            setIsLoggingCost(false);
         }
     };
 
@@ -206,6 +251,76 @@ export default function MaintenanceBoard({ rooms, tickets, onUpdateTicket, onDel
                         Submit Ticket
                     </button>
                 </form>
+            </Modal>
+
+            <Modal
+                isOpen={Boolean(resolvedTicketForCost)}
+                onClose={() => setResolvedTicketForCost(null)}
+                title="Log Maintenance Cost to Finance?"
+                maxWidth="max-w-md"
+            >
+                {resolvedTicketForCost && (
+                    <form onSubmit={handleLogMaintenanceCost} className="space-y-4">
+                        <p className="text-sm text-slate-600">
+                            Room <strong>{resolvedTicketForCost.roomNumber}</strong> ({resolvedTicketForCost.category}) marked resolved. Record repair cost in the Finance ledger?
+                        </p>
+                        {costError && (
+                            <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{costError}</p>
+                        )}
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">Amount (₹)</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    step="0.01"
+                                    required
+                                    value={costAmount}
+                                    onChange={(e) => setCostAmount(e.target.value)}
+                                    placeholder="e.g. 850"
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-600 mb-1">Payment Method</label>
+                                <select
+                                    value={costMethod}
+                                    onChange={(e) => setCostMethod(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                                >
+                                    {PAYMENT_METHODS.map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+                            <input
+                                type="text"
+                                value={costNotes}
+                                onChange={(e) => setCostNotes(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                            />
+                        </div>
+                        <div className="flex gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setResolvedTicketForCost(null)}
+                                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                            >
+                                Skip
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={isLoggingCost}
+                                className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"
+                            >
+                                {isLoggingCost ? 'Saving...' : 'Log Expense'}
+                            </button>
+                        </div>
+                    </form>
+                )}
             </Modal>
         </div>
     );
