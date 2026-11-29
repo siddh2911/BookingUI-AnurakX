@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Menu, X, Bell, Search, Sun, Moon, AlertTriangle } from 'lucide-react';
-import { Outlet, Link, useLocation } from 'react-router-dom';
+import { Menu, X, Bell, Search, Sun, Moon, AlertTriangle, LayoutDashboard, Calendar, CalendarDays, BedDouble } from 'lucide-react';
+import { Outlet, Link, NavLink, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import Sidebar from './Sidebar';
 import VoiceAssistantDrawer from './VoiceAssistantDrawer';
@@ -201,27 +201,37 @@ export default function DashboardLayout({ onLogout, onDashboardClick, onVoiceBoo
 
             <div className={`flex-1 flex flex-col h-screen overflow-hidden relative z-10 transition-colors duration-300 ${theme === 'night' ? 'bg-slate-950/20 backdrop-blur-3xl' : 'bg-white/40 backdrop-blur-3xl'}`}>
                 { }
-                <div className={`md:hidden flex items-center justify-between p-4 shadow-md z-20 ${theme === 'night' ? 'bg-slate-950 text-white' : 'bg-slate-900 text-white'}`}>
-                    <Link to="/" onClick={onDashboardClick} className="flex flex-col items-start">
-                        <span className="font-bold text-lg text-white tracking-widest leading-none" style={{ fontFamily: '"Playfair Display", serif' }}>KARUNA VILLA</span>
-                        <span className="text-[9px] text-blue-200/80 uppercase tracking-widest font-sans mt-0.5 ml-0.5">Dashboard</span>
+                {/* Mobile Luxury Top Bar */}
+                <div className={`md:hidden flex items-center justify-between px-4 py-3 shadow-md z-20 border-b border-[#D4AF37]/30 ${theme === 'night' ? 'bg-slate-950 text-white' : 'bg-[#0f172a] text-white'}`}>
+                    <Link to="/" onClick={onDashboardClick} className="flex flex-col items-start min-w-0">
+                        <span className="font-semibold text-base text-white tracking-[0.2em] leading-none" style={{ fontFamily: '"Playfair Display", serif' }}>KARUNA VILLA</span>
+                        <span className="text-[9px] uppercase tracking-[0.26em] font-semibold mt-1" style={{ color: '#D4AF37' }}>Varanasi · ERP</span>
                     </Link>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
                         <button
+                            type="button"
                             onClick={toggleTheme}
-                            className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${theme === 'night' ? 'border-slate-800 text-slate-300 hover:bg-slate-900' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
+                            aria-label={theme === 'day' ? 'Switch to Night Mode' : 'Switch to Day Mode'}
+                            className="w-10 h-10 rounded-full border border-[#D4AF37]/30 text-slate-200 hover:border-[#D4AF37] hover:text-[#D4AF37] flex items-center justify-center transition-colors"
                             title={theme === 'day' ? 'Switch to Night Mode' : 'Switch to Day Mode'}
                         >
                             {theme === 'day' ? <Moon size={16} /> : <Sun size={16} />}
                         </button>
                         <button
+                            type="button"
                             onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
-                            className={`w-8 h-8 rounded-full border flex items-center justify-center text-xs font-bold transition-colors ${theme === 'night' ? 'border-slate-800 text-slate-300 hover:bg-slate-900' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}
+                            aria-label="Switch language"
+                            className="w-10 h-10 rounded-full border border-[#D4AF37]/30 text-slate-200 hover:border-[#D4AF37] hover:text-[#D4AF37] flex items-center justify-center text-xs font-bold transition-colors"
                         >
                             {language === 'en' ? 'HI' : 'EN'}
                         </button>
-                        <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="text-white hover:text-blue-400 transition-colors">
-                            {isSidebarOpen ? <X size={22} /> : <Menu size={22} />}
+                        <button
+                            type="button"
+                            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                            aria-label={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                            className="w-10 h-10 rounded-full border border-[#D4AF37]/30 text-white hover:border-[#D4AF37] hover:text-[#D4AF37] flex items-center justify-center transition-colors"
+                        >
+                            {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
                         </button>
                     </div>
                 </div>
@@ -323,13 +333,13 @@ export default function DashboardLayout({ onLogout, onDashboardClick, onVoiceBoo
 
 
                 {rooms && rooms.filter(r => r.cleanStatus === 'DIRTY').length > 0 && (
-                    <div className={`backdrop-blur-md border px-4 py-2.5 text-sm font-bold flex items-center justify-center gap-2 z-20 shadow-sm animate-pulse m-2 md:mx-8 md:mt-4 rounded-xl ${theme === 'night' ? 'bg-red-500/20 border-red-500/30 text-red-400' : 'bg-red-500/10 border-red-500/20 text-red-600'}`}>
-                        <AlertTriangle size={18} className="text-red-500" />
-                        <span>Attention: Room {rooms.filter(r => r.cleanStatus === 'DIRTY').map(r => r.number).join(', ')} is Uncleared and requires housekeeping!</span>
+                    <div className={`backdrop-blur-md border px-3 py-2 text-xs md:text-sm font-semibold flex items-center justify-center gap-2 z-20 shadow-sm mx-3 mt-2 md:mx-8 md:mt-4 rounded-xl text-center ${theme === 'night' ? 'bg-red-500/20 border-red-500/30 text-red-300' : 'bg-red-50/90 border-red-200 text-red-700'}`}>
+                        <AlertTriangle size={16} className="text-red-500 shrink-0" />
+                        <span className="line-clamp-2">Room {rooms.filter(r => r.cleanStatus === 'DIRTY').map(r => r.number).join(', ')} needs housekeeping</span>
                     </div>
                 )}
 
-                <main className="flex-1 overflow-y-auto p-4 md:p-8 relative scroll-smooth">
+                <main className="flex-1 overflow-y-auto px-3 py-4 pb-24 md:p-8 md:pb-8 relative scroll-smooth">
                     <motion.div
                         key={location.pathname}
                         initial={{ opacity: 0, y: 10 }}
@@ -339,6 +349,53 @@ export default function DashboardLayout({ onLogout, onDashboardClick, onVoiceBoo
                         <Outlet />
                     </motion.div>
                 </main>
+
+                {/* Mobile Bottom Navigation Bar */}
+                <nav
+                    aria-label="Mobile quick navigation"
+                    className={`md:hidden fixed bottom-0 inset-x-0 z-20 border-t backdrop-blur-2xl px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 ${
+                        theme === 'night'
+                            ? 'bg-slate-950/95 border-[#D4AF37]/25 text-slate-400'
+                            : 'bg-white/95 border-[#D4AF37]/25 text-slate-500 shadow-[0_-4px_24px_-8px_rgba(15,23,42,0.1)]'
+                    }`}
+                >
+                    {[
+                        { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+                        { to: '/calendar', label: 'Calendar', icon: Calendar, end: false },
+                        ...(isAdmin ? [{ to: '/bookings', label: 'Bookings', icon: CalendarDays, end: false }] : []),
+                        { to: '/rooms', label: 'Rooms', icon: BedDouble, end: false },
+                    ].map((item) => {
+                        const Icon = item.icon;
+                        return (
+                            <NavLink
+                                key={item.to}
+                                to={item.to}
+                                end={item.end}
+                                onClick={item.to === '/' ? onDashboardClick : undefined}
+                                className={({ isActive }) =>
+                                    `flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold transition-colors min-h-[44px] ${
+                                        isActive
+                                            ? theme === 'night'
+                                                ? 'text-[#D4AF37] bg-[#D4AF37]/10'
+                                                : 'text-[#0f172a] bg-[#D4AF37]/15'
+                                            : ''
+                                    }`
+                                }
+                            >
+                                <Icon size={18} />
+                                <span className="mt-0.5 truncate">{item.label}</span>
+                            </NavLink>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        onClick={() => setIsSidebarOpen(true)}
+                        className="flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold min-h-[44px]"
+                    >
+                        <Menu size={18} />
+                        <span className="mt-0.5">More</span>
+                    </button>
+                </nav>
             </div>
         </div>
     );

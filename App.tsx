@@ -1470,38 +1470,35 @@ export default function App() {
 
   const updateBookingStatus = useCallback(async (bookingId: string, status: BookingStatus) => {
     if (!isAdmin) {
-      alert("Access Denied: You do not have permission to update booking statuses.");
-      return;
+      throw new Error("Access Denied: You do not have permission to update booking statuses.");
     }
-    try {
-      const response = await fetch(`${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/status`, {
-        method: 'PUT', headers: csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ status }),
-        redirect: 'manual',
-        credentials: 'include'
-      });
-      if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 302 || response.status === 401) {
-        setIsAuthenticated(false);
-        setIsUnauthorized(true);
-        return;
-      }
-      if (!response.ok) {
-        const errBody = await response.json().catch(() => ({}));
-        throw new Error(errBody.message || `Failed to update status (${response.status})`);
-      }
+    const response = await fetch(`${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/status`, {
+      method: 'PUT', headers: csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ status }),
+      redirect: 'manual',
+      credentials: 'include'
+    });
+    if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 302 || response.status === 401) {
+      setIsAuthenticated(false);
+      setIsUnauthorized(true);
+      throw new Error('Session expired. Please sign in again.');
+    }
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => ({}));
+      throw new Error(errBody.message || `Failed to update status (${response.status})`);
+    }
 
-      if (status === BookingStatus.CHECKED_OUT) {
-        const checkedOutBooking = bookings.find(bk => String(bk.id) === String(bookingId));
-        if (checkedOutBooking) {
-          setHousekeepingTasks(hTasks => {
-            const existing = hTasks.find(t => t.roomId === checkedOutBooking.roomId);
-            if (existing) return hTasks.map(t => t.roomId === checkedOutBooking.roomId ? { ...t, status: 'Dirty' } : t);
-            return [...hTasks, { id: `hk_auto_${Date.now()}`, roomId: checkedOutBooking.roomId, status: 'Dirty', priority: 'High' }];
-          });
-        }
+    if (status === BookingStatus.CHECKED_OUT) {
+      const checkedOutBooking = bookings.find(bk => String(bk.id) === String(bookingId));
+      if (checkedOutBooking) {
+        setHousekeepingTasks(hTasks => {
+          const existing = hTasks.find(t => t.roomId === checkedOutBooking.roomId);
+          if (existing) return hTasks.map(t => t.roomId === checkedOutBooking.roomId ? { ...t, status: 'Dirty' } : t);
+          return [...hTasks, { id: `hk_auto_${Date.now()}`, roomId: checkedOutBooking.roomId, status: 'Dirty', priority: 'High' }];
+        });
       }
+    }
 
-      fetchBookings();
-    } catch (error: any) { alert(error.message); }
+    fetchBookings();
   }, [isAdmin, bookings, fetchBookings]);
 
   const handleDashboardFilter = useCallback((filter: any) => { setBookingFilter(filter); }, [setBookingFilter]);
@@ -1550,12 +1547,16 @@ export default function App() {
   }, []);
 
   const dashboardProps = {
-    isAdmin, currentUser, stats, upcomingArrivals, upcomingDepartures, rooms, logs, availabilityForecast, bookings, housekeepingTasks,
+    isAdmin, currentUser, stats, upcomingArrivals, upcomingDepartures, rooms, availabilityForecast, bookings, housekeepingTasks,
     forecastPage, setForecastPage, handleDashboardFilter, handleEditBooking, handleOpenNewBooking, handleOpenDayDetails,
     today, isRevenueVisible, setIsRevenueVisible: handleToggleRevenue, handleSendReviewRequest,
     onUpdateStatus: updateBookingStatus,
     onAddPayment: async (booking: Booking) => { setSelectedBooking(booking); await fetchBookingPayments(booking.id); setIsPaymentModalOpen(true); },
     onMarkRoomClean: handleMarkRoomClean,
+    isLoading: isBookingsLoading,
+    error: bookingsError,
+    lastFetchedAt: lastBookingsFetchedAt,
+    onRefresh: fetchBookings,
   };
 
   const bookingProps = {

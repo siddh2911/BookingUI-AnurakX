@@ -20,13 +20,16 @@
     }
     
     * {
-        outline: none !important;
         -webkit-tap-highlight-color: transparent;
     }
-    
-    *:focus {
-        outline: none !important;
-        box-shadow: none !important;
+
+    *:focus:not(:focus-visible) {
+        outline: none;
+    }
+
+    *:focus-visible {
+        outline: 2px solid #D4AF37;
+        outline-offset: 2px;
     }
 }
 

@@ -1,13 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StatCard } from './StatCard';
 import RevenueChart from './RevenueChart';
 import AvailabilityForecast from './AvailabilityForecast';
 import { PaymentQRCard } from './PaymentQRCard';
-import TodayBoard from './TodayBoard';
+import TodayBoard, { BoardTab } from './TodayBoard';
+import KpiStrip from './KpiStrip';
 import OccupancyChart from './OccupancyChart';
 import BookingStats from '../bookings/BookingStats';
 import { CreditCard, BedDouble, Users } from 'lucide-react';
-import { Booking, Room, AuditLog, BookingStatus } from '../../types';
+import { Booking, Room, BookingStatus } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 
@@ -20,7 +21,6 @@ interface DashboardProps {
   upcomingDepartures: Booking[];
   bookings: Booking[];
   rooms: Room[];
-  logs: AuditLog[];
   availabilityForecast: { date: Date; availableRooms: any[] }[];
   forecastPage: number;
   setForecastPage: (page: number | ((prev: number) => number)) => void;
@@ -35,6 +35,8 @@ interface DashboardProps {
   onUpdateStatus?: (bookingId: string, status: BookingStatus) => Promise<void> | void;
   onAddPayment?: (booking: Booking) => Promise<void> | void;
   onMarkRoomClean?: (room: Room) => Promise<void> | void;
+  isLoading?: boolean;
+  lastFetchedAt?: Date | null;
 }
 
 const Dashboard: React.FC<DashboardProps> = ({
@@ -45,7 +47,6 @@ const Dashboard: React.FC<DashboardProps> = ({
   upcomingDepartures,
   bookings,
   rooms,
-  logs,
   housekeepingTasks,
   availabilityForecast,
   forecastPage,
@@ -61,15 +62,30 @@ const Dashboard: React.FC<DashboardProps> = ({
   onUpdateStatus,
   onAddPayment,
   onMarkRoomClean,
+  isLoading = false,
+  lastFetchedAt = null,
 }) => {
   const { t } = useLanguage();
-  const formatMultiple = (value: number) => {
-    if (!Number.isFinite(value) || value <= 0) return '0x';
-    return `${value >= 10 ? value.toFixed(0) : value.toFixed(1).replace(/\.0$/, '')}x`;
-  };
+  const [activeBoardTab, setActiveBoardTab] = useState<BoardTab>('arrivals');
+  const isInitialLoad = isLoading && !lastFetchedAt;
 
   return (
     <div className="space-y-6">
+      <KpiStrip
+        bookings={bookings}
+        rooms={rooms}
+        housekeepingTasks={housekeepingTasks}
+        today={today}
+        stats={stats}
+        isAdmin={isAdmin}
+        isRevenueVisible={isRevenueVisible}
+        setIsRevenueVisible={setIsRevenueVisible}
+        activeTab={activeBoardTab}
+        onSelectTab={setActiveBoardTab}
+        onFilterPending={() => handleDashboardFilter({ type: 'pending', label: 'Pending Payments' })}
+        isInitialLoad={isInitialLoad}
+      />
+
       <TodayBoard
         isAdmin={isAdmin}
         bookings={bookings}
@@ -78,6 +94,10 @@ const Dashboard: React.FC<DashboardProps> = ({
         rooms={rooms}
         housekeepingTasks={housekeepingTasks}
         today={today}
+        activeTab={activeBoardTab}
+        onTabChange={setActiveBoardTab}
+        isInitialLoad={isInitialLoad}
+        onOpenNewBooking={handleOpenNewBooking}
         onEditBooking={handleEditBooking}
         onUpdateStatus={onUpdateStatus}
         onAddPayment={onAddPayment}

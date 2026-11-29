@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Eye, EyeOff, PieChart, X } from 'lucide-react';
+import { useTheme } from '../../hooks/useTheme';
 
 interface StatCardProps {
   title: string;
@@ -24,6 +25,8 @@ interface StatCardProps {
 }
 
 export const StatCard: React.FC<StatCardProps> = ({ title, value, total, totalTrend, icon, onClick, details, comparatorLabel, isRevenueVisible = true, setIsRevenueVisible, hoverContent, trend, taxBadge }) => {
+  const { theme } = useTheme();
+  const night = theme === 'night';
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -57,7 +60,23 @@ export const StatCard: React.FC<StatCardProps> = ({ title, value, total, totalTr
   return (
     <div
       ref={cardRef}
-      className={`bg-white/60 backdrop-blur-2xl p-6 rounded-2xl shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-white/80 flex flex-col justify-between transition-all duration-500 hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] hover:-translate-y-0.5 hover:border-blue-200/40 group relative overflow-hidden ${onClick ? 'cursor-pointer' : ''}`}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      className={`backdrop-blur-2xl p-6 rounded-2xl border flex flex-col justify-between transition-all duration-500 hover:-translate-y-0.5 group relative overflow-hidden ${
+        night
+          ? 'bg-slate-900/75 border-slate-700/70 hover:border-[#D4AF37]/50 text-white shadow-lg shadow-black/20'
+          : 'bg-white/75 border-white/90 hover:border-[#D4AF37]/50 shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)]'
+      } ${onClick ? 'cursor-pointer' : ''}`}
       onClick={onClick}
     >
       {/* Soft ambient glow */}

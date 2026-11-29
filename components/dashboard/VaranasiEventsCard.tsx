@@ -18,28 +18,36 @@ import {
   getVaranasiEvents,
   updateRoomNightlyPrice,
 } from '../../services/marketApi';
+import { UseVaranasiEventsResult } from '../../hooks/useVaranasiEvents';
 
 interface VaranasiEventsCardProps {
   rooms?: Room[];
   isAdmin?: boolean;
   onRatesUpdated?: () => void;
+  externalState?: UseVaranasiEventsResult;
 }
 
 export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   rooms = [],
   isAdmin = false,
   onRatesUpdated,
+  externalState,
 }) => {
   const { theme } = useTheme();
   const night = theme === 'night';
 
-  const [data, setData] = useState<VaranasiEventsResponse | null>(null);
+  const [localData, setLocalData] = useState<VaranasiEventsResponse | null>(null);
   const [activeTab, setActiveTab] = useState<'weekly' | 'events' | 'news'>('weekly');
   const [newsTopicFilter, setNewsTopicFilter] = useState<string>('ALL');
   const [newsSearch, setNewsSearch] = useState<string>('');
   const [visibleNewsCount, setVisibleNewsCount] = useState<number>(15);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const [localLoading, setLocalLoading] = useState<boolean>(!externalState);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const data = externalState ? externalState.data : localData;
+  const isLoading = externalState ? externalState.isLoading : localLoading;
+  const error = localError || (externalState ? externalState.error : null);
+  const setError = setLocalError;
 
   // Quick rate adjuster state
   const [showRatePanel, setShowRatePanel] = useState<boolean>(false);
@@ -49,21 +57,27 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   const [rateFeedback, setRateFeedback] = useState<string | null>(null);
 
   const loadData = useCallback(async (forceRefresh = false) => {
-    setIsLoading(true);
-    setError(null);
+    if (externalState) {
+      await externalState.refresh(forceRefresh);
+      return;
+    }
+    setLocalLoading(true);
+    setLocalError(null);
     try {
       const resp = await getVaranasiEvents(forceRefresh);
-      setData(resp);
+      setLocalData(resp);
     } catch (err: any) {
-      setError(err?.message || 'Could not load Varanasi events feed.');
+      setLocalError(err?.message || 'Could not load Varanasi events feed.');
     } finally {
-      setIsLoading(false);
+      setLocalLoading(false);
     }
-  }, []);
+  }, [externalState]);
 
   useEffect(() => {
-    loadData(false);
-  }, [loadData]);
+    if (!externalState) {
+      loadData(false);
+    }
+  }, [externalState, loadData]);
 
   const currentBaseRate = (() => {
     if (selectedRoom === 'ALL') {

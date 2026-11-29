@@ -54,6 +54,7 @@ export const getAllRooms = async (signal?: AbortSignal): Promise<Room[]> => {
       pricePerNight: Number(room.pricePerNight) || 3500,
       status: mapRoomStatus(room.status),
       cleanStatus: room.cleanStatus || 'CLEAN',
+      lastSyncTime: room.lastSyncTime || null,
       amenities: Array.isArray(room.amenities) && room.amenities.length > 0
         ? room.amenities
         : mapRoomType(room.type) === RoomType.SUITE

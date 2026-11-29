@@ -67,7 +67,7 @@ export default function CalendarPage({ calendarProps }: CalendarPageProps) {
 
   return (
     <div
-      className="h-[calc(100vh-80px)] md:h-[calc(100vh-32px)] flex flex-col min-h-0 p-4 md:p-6 animate-in fade-in duration-300"
+      className="h-[calc(100dvh-148px)] md:h-[calc(100vh-112px)] flex flex-col min-h-0 animate-in fade-in duration-300"
       style={{ fontFamily: '"Inter", sans-serif' }}
     >
       <div className="mb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3 shrink-0">

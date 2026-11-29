@@ -16,10 +16,18 @@ import {
   ShieldAlert,
   ChevronLeft,
   ChevronRight,
+  LayoutGrid,
+  List,
+  AlertTriangle,
+  Plus,
+  X,
 } from 'lucide-react';
 import { Booking, BookingStatus, Room, HousekeepingTask } from '../../types';
+import { parseYmd } from '../../lib/dateUtils';
 import PlatformIcon from '../common/PlatformIcon';
 import { useTheme } from '../../hooks/useTheme';
+
+export type BoardTab = 'arrivals' | 'departures' | 'inhouse';
 
 interface TodayBoardProps {
   isAdmin?: boolean;
@@ -29,14 +37,16 @@ interface TodayBoardProps {
   rooms: Room[];
   housekeepingTasks: HousekeepingTask[];
   today: string;
+  activeTab?: BoardTab;
+  onTabChange?: (tab: BoardTab) => void;
+  isInitialLoad?: boolean;
+  onOpenNewBooking?: (date: Date) => void;
   onEditBooking: (booking: Booking, isViewOnly?: boolean) => void;
   onUpdateStatus?: (bookingId: string, status: BookingStatus) => Promise<void> | void;
   onAddPayment?: (booking: Booking) => Promise<void> | void;
   onSendReviewRequest?: (booking: Booking) => void;
   onMarkRoomClean?: (room: Room) => Promise<void> | void;
 }
-
-type BoardTab = 'arrivals' | 'departures' | 'inhouse';
 
 interface PendingAction {
   bookingId: string;
@@ -55,6 +65,10 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
   rooms,
   housekeepingTasks,
   today,
+  activeTab: controlledTab,
+  onTabChange,
+  isInitialLoad = false,
+  onOpenNewBooking,
   onEditBooking,
   onUpdateStatus,
   onAddPayment,
@@ -64,13 +78,29 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
   const { theme } = useTheme();
   const night = theme === 'night';
 
-  const [activeTab, setActiveTab] = useState<BoardTab>('arrivals');
+  const [internalTab, setInternalTab] = useState<BoardTab>('arrivals');
+  const activeTab: BoardTab = controlledTab ?? internalTab;
+  const setActiveTab = (tab: BoardTab) => {
+    setInternalTab(tab);
+    onTabChange?.(tab);
+  };
+
+  const [showAllUpcoming, setShowAllUpcoming] = useState(false);
+  const [viewMode, setViewMode] = useState<'cards' | 'list'>('cards');
   const [optimisticStatuses, setOptimisticStatuses] = useState<Record<string, BookingStatus>>({});
   const [cleaningRoomId, setCleaningRoomId] = useState<number | null>(null);
+  const [failedBookingId, setFailedBookingId] = useState<string | null>(null);
   const [pendingToast, setPendingToast] = useState<{
     bookingId: string;
     label: string;
     nextStatus: BookingStatus;
+  } | null>(null);
+  const [errorToast, setErrorToast] = useState<{
+    bookingId: string;
+    guestName: string;
+    roomNumber: string;
+    nextStatus: BookingStatus;
+    message: string;
   } | null>(null);
 
   const pendingActionRef = useRef<PendingAction | null>(null);
@@ -142,8 +172,9 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     return Math.max(0, total - paid);
   };
 
-  // Build Arrivals, Departures, and In-House lists with optimistic status applied
-  const { arrivalsList, departuresList, inHouseList } = useMemo(() => {
+  // Build Arrivals (bounded to Today & Tomorrow by default, with optional All Upcoming),
+  // Departures, and In-House lists with optimistic status applied
+  const { arrivalsList, allUpcomingArrivalsCount, departuresList, inHouseList } = useMemo(() => {
     const isActive = (s: BookingStatus) =>
       s !== BookingStatus.CANCELLED && s !== BookingStatus.NO_SHOW;
 
@@ -155,9 +186,12 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
         arrivalMap.set(String(b.id), b);
       }
     });
-    const arrivals = Array.from(arrivalMap.values()).sort((a, b) =>
+    const allArrivals = Array.from(arrivalMap.values()).sort((a, b) =>
       a.checkInDate.localeCompare(b.checkInDate)
     );
+    const boundedArrivals = showAllUpcoming
+      ? allArrivals
+      : allArrivals.filter(b => b.checkInDate === today || b.checkInDate === tomorrow);
 
     const depMap = new Map<string, Booking>();
     [...upcomingDepartures, ...bookings].forEach(b => {
@@ -184,11 +218,41 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
       .sort((a, b) => a.checkOutDate.localeCompare(b.checkOutDate));
 
     return {
-      arrivalsList: arrivals,
+      arrivalsList: boundedArrivals,
+      allUpcomingArrivalsCount: allArrivals.length,
       departuresList: departures,
       inHouseList: inhouse,
     };
-  }, [bookings, upcomingArrivals, upcomingDepartures, today, tomorrow, optimisticStatuses]);
+  }, [bookings, upcomingArrivals, upcomingDepartures, today, tomorrow, optimisticStatuses, showAllUpcoming]);
+
+  const executeStatusUpdate = async (
+    bookingId: string,
+    guestName: string,
+    roomNumber: string,
+    nextStatus: BookingStatus
+  ) => {
+    try {
+      await onUpdateStatus?.(bookingId, nextStatus);
+      setFailedBookingId((curr) => (curr === bookingId ? null : curr));
+      setErrorToast((curr) => (curr?.bookingId === bookingId ? null : curr));
+    } catch (err: any) {
+      const verb = nextStatus === BookingStatus.CHECKED_IN ? 'check in' : 'check out';
+      setFailedBookingId(bookingId);
+      setErrorToast({
+        bookingId,
+        guestName,
+        roomNumber,
+        nextStatus,
+        message: err?.message || `Couldn't ${verb} ${guestName} (Room ${roomNumber})`,
+      });
+    } finally {
+      setOptimisticStatuses(prev => {
+        const copy = { ...prev };
+        delete copy[bookingId];
+        return copy;
+      });
+    }
+  };
 
   const commitPendingActionNow = async () => {
     const pending = pendingActionRef.current;
@@ -196,15 +260,7 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     clearTimeout(pending.timerId);
     pendingActionRef.current = null;
     setPendingToast(null);
-    try {
-      await onUpdateStatus?.(pending.bookingId, pending.nextStatus);
-    } finally {
-      setOptimisticStatuses(prev => {
-        const copy = { ...prev };
-        delete copy[pending.bookingId];
-        return copy;
-      });
-    }
+    await executeStatusUpdate(pending.bookingId, pending.guestName, pending.roomNumber, pending.nextStatus);
   };
 
   const triggerOptimisticStatus = (booking: Booking, nextStatus: BookingStatus) => {
@@ -219,6 +275,8 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     const room = getRoomForBooking(booking);
     const roomNumber = room?.number || String(booking.roomId);
 
+    setFailedBookingId((curr) => (curr === bookingId ? null : curr));
+    setErrorToast((curr) => (curr?.bookingId === bookingId ? null : curr));
     setOptimisticStatuses(prev => ({ ...prev, [bookingId]: nextStatus }));
 
     const verb = nextStatus === BookingStatus.CHECKED_IN ? 'Checked in' : 'Checked out';
@@ -231,15 +289,7 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     const timerId = setTimeout(async () => {
       pendingActionRef.current = null;
       setPendingToast(null);
-      try {
-        await onUpdateStatus(bookingId, nextStatus);
-      } finally {
-        setOptimisticStatuses(prev => {
-          const copy = { ...prev };
-          delete copy[bookingId];
-          return copy;
-        });
-      }
+      await executeStatusUpdate(bookingId, booking.guestName, roomNumber, nextStatus);
     }, 5000);
 
     pendingActionRef.current = {
@@ -296,43 +346,75 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
 
   const todayArrivalsCount = arrivalsList.filter(b => b.checkInDate === today).length;
 
+  const formattedToday = useMemo(() => {
+    return parseYmd(today).toLocaleDateString('en-IN', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    });
+  }, [today]);
+
+  const tabOrder: BoardTab[] = ['arrivals', 'departures', 'inhouse'];
+  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveTab(tabOrder[(idx + 1) % tabOrder.length]);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveTab(tabOrder[(idx - 1 + tabOrder.length) % tabOrder.length]);
+    }
+  };
+
   return (
     <>
       <div
-        className={`backdrop-blur-xl rounded-2xl shadow-sm border p-4 sm:p-6 md:p-8 relative overflow-hidden transition-colors duration-700 ${
+        className={`backdrop-blur-2xl rounded-2xl border relative overflow-hidden transition-colors duration-500 ${
           night
-            ? 'bg-slate-900/80 border-slate-800'
-            : 'bg-white/70 border-white/20'
+            ? 'bg-slate-900/85 border-[#D4AF37]/25 shadow-[0_12px_40px_-10px_rgba(0,0,0,0.45)]'
+            : 'bg-white/85 border-[#D4AF37]/30 shadow-[0_8px_32px_-10px_rgba(15,23,42,0.07)]'
         }`}
       >
-        {/* Ambient Glass Glows (matching UrgentArrivals card look) */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2 pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-violet-500/10 rounded-full blur-[80px] translate-y-1/2 -translate-x-1/2 pointer-events-none" />
+        <div
+          className="h-[2px] w-full"
+          style={{ background: 'linear-gradient(90deg, transparent, #D4AF37 30%, #B5952F 70%, transparent)' }}
+        />
+        <div className="p-4 sm:p-6 md:p-7 relative">
+        {/* Ambient Warm Gold Glows */}
+        <div
+          className="absolute top-0 right-0 w-96 h-96 rounded-full blur-[110px] -translate-y-1/2 translate-x-1/2 pointer-events-none opacity-15"
+          style={{ background: 'radial-gradient(circle, #D4AF37, transparent 70%)' }}
+        />
+        <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/5 rounded-full blur-[80px] translate-y-1/2 -translate-x-1/2 pointer-events-none" />
 
         {/* Header + Tabs */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 md:mb-7 relative z-10 gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-5 md:mb-6 relative z-10 gap-4">
           <div className="flex items-center gap-3 md:gap-4">
             <div
               className={`w-10 h-10 md:w-12 md:h-12 rounded-2xl border flex items-center justify-center shrink-0 ${
                 night
-                  ? 'bg-blue-500/15 border-blue-500/30'
-                  : 'bg-blue-50 border-blue-100'
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37]/35'
+                  : 'bg-[#D4AF37]/10 border-[#D4AF37]/30'
               }`}
             >
-              <Bell className={`w-4 h-4 md:w-5 md:h-5 ${night ? 'text-blue-400' : 'text-blue-600'}`} />
+              <Bell className="w-4 h-4 md:w-5 md:h-5" style={{ color: night ? '#D4AF37' : '#B5952F' }} />
             </div>
             <div>
-              <h2 className={`text-xl font-bold ${night ? 'text-white' : 'text-slate-900'}`}>
+              <h2
+                className={`text-xl md:text-2xl font-medium ${night ? 'text-white' : 'text-[#0f172a]'}`}
+                style={{ fontFamily: '"Playfair Display", serif' }}
+              >
                 Today Board
               </h2>
-              <p className={`text-xs md:text-sm ${night ? 'text-slate-400' : 'text-slate-500'}`}>
-                One-tap check-in, check-out &amp; payment desk ({today})
+              <p className={`text-xs md:text-sm ${night ? 'text-slate-400' : 'text-[#475569]'}`}>
+                One-tap check-in, check-out &amp; payment desk · {formattedToday}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 w-full lg:w-auto flex-wrap">
             <div
+              role="tablist"
+              aria-label="Today operations tabs"
               className={`grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-1 rounded-xl border ${
                 night
                   ? 'bg-slate-800/90 border-slate-700'
@@ -341,7 +423,10 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
             >
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'arrivals'}
               onClick={() => setActiveTab('arrivals')}
+              onKeyDown={(e) => handleTabKeyDown(e, 0)}
               className={`relative min-h-[40px] px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors ${
                 activeTab === 'arrivals'
                   ? night
@@ -364,7 +449,7 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                 Arrivals
                 <span
                   className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                    todayArrivalsCount > 0
+                    arrivalsList.length > 0
                       ? 'bg-blue-600 text-white'
                       : night
                       ? 'bg-slate-700 text-slate-300'
@@ -378,7 +463,10 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'departures'}
               onClick={() => setActiveTab('departures')}
+              onKeyDown={(e) => handleTabKeyDown(e, 1)}
               className={`relative min-h-[40px] px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors ${
                 activeTab === 'departures'
                   ? night
@@ -415,7 +503,10 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === 'inhouse'}
               onClick={() => setActiveTab('inhouse')}
+              onKeyDown={(e) => handleTabKeyDown(e, 2)}
               className={`relative min-h-[40px] px-2 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors ${
                 activeTab === 'inhouse'
                   ? night
@@ -451,7 +542,62 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
             </button>
             </div>
 
-            {activeRows.length > 1 && (
+            {/* Bounded Arrivals Toggle: Today & Tomorrow vs All Upcoming */}
+            {activeTab === 'arrivals' && allUpcomingArrivalsCount > arrivalsList.length || (activeTab === 'arrivals' && showAllUpcoming) ? (
+              <button
+                type="button"
+                onClick={() => setShowAllUpcoming((v) => !v)}
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition ${
+                  showAllUpcoming
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : night
+                    ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {showAllUpcoming ? 'Today & Tomorrow' : `All upcoming (${allUpcomingArrivalsCount})`}
+              </button>
+            ) : null}
+
+            {/* Desktop Cards / List Density Toggle */}
+            <div
+              className={`hidden lg:inline-flex items-center p-1 rounded-xl border ${
+                night ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                aria-label="Card view"
+                title="Card carousel view"
+                className={`p-1.5 rounded-lg transition ${
+                  viewMode === 'cards'
+                    ? night
+                      ? 'bg-slate-700 text-white'
+                      : 'bg-slate-900 text-white'
+                    : 'text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                <LayoutGrid size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                aria-label="List view"
+                title="Compact list view"
+                className={`p-1.5 rounded-lg transition ${
+                  viewMode === 'list'
+                    ? night
+                      ? 'bg-slate-700 text-white'
+                      : 'bg-slate-900 text-white'
+                    : 'text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                <List size={14} />
+              </button>
+            </div>
+
+            {viewMode === 'cards' && activeRows.length > 1 && (
               <div className="hidden sm:flex items-center gap-1.5">
                 <button
                   type="button"
@@ -484,10 +630,21 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
           </div>
         </div>
 
-        {/* Swipeable Horizontal Card Carousel */}
-        {activeRows.length === 0 ? (
+        {/* Skeleton / Empty / List / Carousel */}
+        {isInitialLoad ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 relative z-10">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className={`h-52 rounded-xl border p-5 animate-pulse motion-reduce:animate-none ${
+                  night ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-100/70 border-slate-200'
+                }`}
+              />
+            ))}
+          </div>
+        ) : activeRows.length === 0 ? (
           <div
-            className={`relative z-10 py-12 flex flex-col items-center justify-center rounded-xl border border-dashed ${
+            className={`relative z-10 py-10 px-4 flex flex-col items-center justify-center rounded-xl border border-dashed ${
               night
                 ? 'text-slate-400 bg-slate-800/40 border-slate-700'
                 : 'text-slate-500 bg-white/50 border-slate-200'
@@ -500,19 +657,147 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
             >
               <Clock className="w-6 h-6 text-slate-400" />
             </div>
-            <p className="text-sm font-medium">
+            <p className="text-sm font-medium text-center">
               {activeTab === 'arrivals'
-                ? 'No upcoming arrivals scheduled'
+                ? showAllUpcoming
+                  ? 'No upcoming arrivals scheduled'
+                  : 'No arrivals scheduled for today or tomorrow'
                 : activeTab === 'departures'
                 ? 'No departures scheduled for today or tomorrow'
                 : 'No guests currently in-house'}
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
+              {activeTab === 'arrivals' && !showAllUpcoming && allUpcomingArrivalsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllUpcoming(true)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition"
+                >
+                  View all upcoming ({allUpcomingArrivalsCount})
+                </button>
+              )}
+              {isAdmin && onOpenNewBooking && (
+                <button
+                  type="button"
+                  onClick={() => onOpenNewBooking(parseYmd(today))}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                    night
+                      ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
+                      : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <Plus size={14} /> New Booking
+                </button>
+              )}
+            </div>
+          </div>
+        ) : viewMode === 'list' ? (
+          <div className="overflow-x-auto relative z-10">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className={`border-b text-[11px] uppercase tracking-wider ${night ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+                  <th className="py-2.5 px-3 font-semibold">Guest</th>
+                  <th className="py-2.5 px-3 font-semibold">Room</th>
+                  <th className="py-2.5 px-3 font-semibold">Stay</th>
+                  <th className="py-2.5 px-3 font-semibold">Status</th>
+                  <th className="py-2.5 px-3 font-semibold">Balance</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${night ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                {activeRows.map((booking) => {
+                  const effStatus = getEffectiveStatus(booking);
+                  const room = getRoomForBooking(booking);
+                  const roomNum = room?.number || String(booking.roomId);
+                  const dirty = isRoomDirty(room);
+                  const balance = getPendingBalance(booking);
+                  const isFailed = failedBookingId === String(booking.id);
+                  return (
+                    <tr
+                      key={`list-${booking.id}`}
+                      onClick={() => onEditBooking(booking, !isAdmin)}
+                      className={`cursor-pointer transition-colors ${
+                        isFailed
+                          ? 'bg-amber-500/10'
+                          : night
+                          ? 'hover:bg-slate-800/60'
+                          : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="py-3 px-3 font-semibold">
+                        <div className="flex items-center gap-2">
+                          <span>{booking.guestName}</span>
+                          {booking.guestVip && (
+                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${night ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-700'}`}>
+                              VIP
+                            </span>
+                          )}
+                        </div>
+                        {booking.guestPhone && (
+                          <div className="text-[11px] text-slate-400 font-normal">{booking.guestPhone}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="font-mono font-bold text-xs">R{roomNum}</span>
+                        <span className={`ml-2 text-[10px] font-bold ${dirty ? 'text-rose-500' : 'text-emerald-500'}`}>
+                          {dirty ? 'Dirty' : 'Clean'}
+                        </span>
+                      </td>
+                      <td className={`py-3 px-3 text-xs ${night ? 'text-slate-300' : 'text-slate-600'}`}>
+                        {booking.checkInDate} → {booking.checkOutDate}
+                      </td>
+                      <td className="py-3 px-3 text-xs font-semibold">{effStatus}</td>
+                      <td className="py-3 px-3 text-xs font-bold">
+                        {balance > 0 ? (
+                          <span className="text-rose-500">₹{balance.toLocaleString()}</span>
+                        ) : (
+                          <span className="text-emerald-500">Paid</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1.5">
+                          {isAdmin && balance > 0 && onAddPayment && (
+                            <button
+                              type="button"
+                              onClick={() => onAddPayment(booking)}
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-700"
+                            >
+                              Pay
+                            </button>
+                          )}
+                          {isAdmin && effStatus === BookingStatus.CONFIRMED && onUpdateStatus && (
+                            <button
+                              type="button"
+                              onClick={() => triggerOptimisticStatus(booking, BookingStatus.CHECKED_IN)}
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700"
+                            >
+                              Check in
+                            </button>
+                          )}
+                          {isAdmin && effStatus === BookingStatus.CHECKED_IN && onUpdateStatus && (
+                            <button
+                              type="button"
+                              onClick={() => triggerOptimisticStatus(booking, BookingStatus.CHECKED_OUT)}
+                              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800"
+                            >
+                              Check out
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         ) : (
           <>
             <div
               ref={carouselRef}
               onScroll={updateScrollButtons}
+              role="region"
+              aria-label={`${activeTab === 'arrivals' ? 'Arrivals' : activeTab === 'departures' ? 'Departures' : 'In-house'}, ${activeRows.length} bookings`}
               className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth overscroll-x-contain pb-2 -mx-1 px-1 relative z-10 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               style={{ WebkitOverflowScrolling: 'touch' }}
             >
@@ -574,6 +859,9 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                   ? 'bg-blue-100 text-blue-700 border-blue-200'
                   : 'bg-indigo-100 text-indigo-700 border-indigo-200';
 
+              const isFailedCard = failedBookingId === String(booking.id);
+              const blockDescId = `checkin-block-${booking.id}`;
+
               return (
                 <motion.div
                   key={`${activeTab}-${booking.id}`}
@@ -589,9 +877,19 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                   }}
                   whileHover={{ y: -3 }}
                   whileTap={{ scale: 0.99 }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onEditBooking(booking, !isAdmin);
+                    }
+                  }}
                   onClick={() => onEditBooking(booking, !isAdmin)}
                   className={`w-[calc(100%-1.25rem)] max-w-[340px] sm:w-[330px] lg:w-[340px] shrink-0 snap-start backdrop-blur-md rounded-xl p-4 sm:p-5 transition-colors duration-300 cursor-pointer flex flex-col justify-between shadow-sm hover:shadow-md group/card border ${
-                    night
+                    isFailedCard
+                      ? 'ring-2 ring-amber-400 border-amber-400 bg-amber-50/40 dark:bg-amber-950/30'
+                      : night
                       ? 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 hover:border-blue-500/50'
                       : 'bg-white/60 hover:bg-white/95 border-slate-200 hover:border-blue-300'
                   }`}
@@ -647,12 +945,24 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                         {booking.guestName}
                       </h3>
                       {booking.guestVip && (
-                        <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-600 border border-amber-400/40">
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                            night
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                              : 'bg-amber-400/20 text-amber-700 border-amber-400/40'
+                          }`}
+                        >
                           VIP
                         </span>
                       )}
                       {(booking.guestStayCount ?? 0) >= 2 && (
-                        <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-600 border border-indigo-400/30">
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                            night
+                              ? 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40'
+                              : 'bg-indigo-500/15 text-indigo-700 border-indigo-400/30'
+                          }`}
+                        >
                           {booking.guestStayCount}× Repeat
                         </span>
                       )}
@@ -681,11 +991,23 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                       </div>
 
                       {dirty ? (
-                        <span className="text-[10px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100 font-bold inline-flex items-center">
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded border font-bold inline-flex items-center ${
+                            night
+                              ? 'text-rose-300 bg-rose-500/15 border-rose-500/30'
+                              : 'text-rose-600 bg-rose-50 border-rose-100'
+                          }`}
+                        >
                           <Droplets size={10} className="mr-0.5" /> Dirty
                         </span>
                       ) : (
-                        <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100 font-bold inline-flex items-center">
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded border font-bold inline-flex items-center ${
+                            night
+                              ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30'
+                              : 'text-emerald-700 bg-emerald-50 border-emerald-100'
+                          }`}
+                        >
                           <Sparkles size={10} className="mr-0.5" /> Clean
                         </span>
                       )}
@@ -737,29 +1059,42 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                       </button>
                     )}
 
-                    {/* Check In (with dirty/balance guard + override) */}
+                    {/* Check In (with dirty/balance guard + visible reason + override) */}
                     {isAdmin && effStatus === BookingStatus.CONFIRMED && onUpdateStatus && (
                       checkInBlocked ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled
-                            title={`Blocked: ${blockReasons.join(' & ')}`}
-                            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-slate-200 text-slate-500 cursor-not-allowed"
+                        <div className="flex flex-col gap-1.5 w-full">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled
+                              aria-describedby={blockDescId}
+                              className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-not-allowed ${
+                                night ? 'bg-slate-800 text-slate-500' : 'bg-slate-200 text-slate-500'
+                              }`}
+                            >
+                              <LogIn size={13} />
+                              Check in
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => triggerOptimisticStatus(booking, BookingStatus.CHECKED_IN)}
+                              title={`Override (${blockReasons.join(', ')}) and check in anyway`}
+                              className="min-h-[36px] inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 active:scale-95 transition"
+                            >
+                              <ShieldAlert size={12} />
+                              Override
+                            </button>
+                          </div>
+                          <p
+                            id={blockDescId}
+                            className={`text-[11px] font-medium flex items-center gap-1 ${
+                              night ? 'text-amber-300' : 'text-amber-700'
+                            }`}
                           >
-                            <LogIn size={13} />
-                            Check in
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => triggerOptimisticStatus(booking, BookingStatus.CHECKED_IN)}
-                            title={`Override (${blockReasons.join(', ')}) and check in anyway`}
-                            className="min-h-[36px] inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 active:scale-95 transition"
-                          >
-                            <ShieldAlert size={12} />
-                            Override
-                          </button>
-                        </>
+                            <AlertTriangle size={11} className="shrink-0" />
+                            <span>{blockReasons.join(' · ')}</span>
+                          </p>
+                        </div>
                       ) : (
                         <button
                           type="button"
@@ -806,34 +1141,51 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
             </AnimatePresence>
             </div>
 
-            {/* Mobile Swipe Pagination Dots */}
+            {/* Mobile Swipe Pagination Dots or Numeric Counter (> 8 cards) */}
             {activeRows.length > 1 && (
-              <div className="sm:hidden flex items-center justify-center gap-1.5 mt-3 relative z-10">
-                {activeRows.slice(0, 8).map((_, idx) => (
+              <div
+                className="sm:hidden flex items-center justify-center gap-1.5 mt-3 relative z-10"
+                aria-label={`Showing card ${Math.min(activeCardIndex + 1, activeRows.length)} of ${activeRows.length}`}
+              >
+                {activeRows.length > 8 ? (
                   <span
-                    key={idx}
-                    className={`h-1.5 rounded-full transition-all ${
-                      idx === Math.min(activeCardIndex, 7)
-                        ? 'w-5 bg-blue-600'
-                        : night
-                        ? 'w-1.5 bg-slate-700'
-                        : 'w-1.5 bg-slate-300'
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      night ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'
                     }`}
-                  />
-                ))}
-                <span className={`ml-2 text-[10px] font-semibold ${night ? 'text-slate-400' : 'text-slate-400'}`}>
+                  >
+                    {Math.min(activeCardIndex + 1, activeRows.length)} / {activeRows.length}
+                  </span>
+                ) : (
+                  activeRows.map((_, idx) => (
+                    <span
+                      key={idx}
+                      aria-hidden="true"
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === Math.min(activeCardIndex, activeRows.length - 1)
+                          ? 'w-5 bg-blue-600'
+                          : night
+                          ? 'w-1.5 bg-slate-700'
+                          : 'w-1.5 bg-slate-300'
+                      }`}
+                    />
+                  ))
+                )}
+                <span className="ml-2 text-[10px] font-semibold text-slate-400">
                   Swipe →
                 </span>
               </div>
             )}
           </>
         )}
+        </div>
       </div>
 
-      {/* Optimistic Undo Toast (mobile-safe positioning above bottom nav) */}
+      {/* Optimistic Undo Toast (polite live region) */}
       <AnimatePresence>
         {pendingToast && (
           <motion.div
+            role="status"
+            aria-live="polite"
             initial={{ opacity: 0, y: 24, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.96 }}
@@ -852,6 +1204,46 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
               <RotateCcw size={12} />
               Undo
             </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Non-blocking Error Toast with Retry (assertive alert) */}
+      <AnimatePresence>
+        {errorToast && (
+          <motion.div
+            role="alert"
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className="fixed bottom-20 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 flex items-center justify-between sm:justify-start gap-3 bg-amber-950 text-amber-50 px-4 py-3 rounded-2xl shadow-2xl border border-amber-500/50"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="text-xs font-semibold truncate">{errorToast.message}</span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const err = errorToast;
+                  setErrorToast(null);
+                  void executeStatusUpdate(err.bookingId, err.guestName, err.roomNumber, err.nextStatus);
+                }}
+                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss error"
+                onClick={() => setErrorToast(null)}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-amber-200"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
