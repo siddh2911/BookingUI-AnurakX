@@ -247,11 +247,10 @@ function resolvePhotoUrl(payload: TvPayload, mode: ScreenMode): string {
 const TvDisplayPage: React.FC = () => {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const directRoom = params.get('room') || params.get('roomNumber') || '';
-  const directHotel = params.get('hotelId') || '';
 
   const [scale, setScale] = useState(1);
   const [now, setNow] = useState(() => new Date());
-  const [view, setView] = useState<'pairing' | 'welcome'>(() => {
+  const [view, setView] = useState<'pairing' | 'welcome' | 'unauthorized'>(() => {
     if (directRoom) return 'welcome';
     try {
       return localStorage.getItem(LS_TOKEN) ? 'welcome' : 'pairing';
@@ -450,19 +449,24 @@ const TvDisplayPage: React.FC = () => {
       try {
         let url = `${API_BASE_URL}/api/tv/screen`;
         const headers: Record<string, string> = { Accept: 'application/json' };
+        const fetchOptions: RequestInit = { headers, cache: 'no-store' };
         if (directRoom) {
           const qs = new URLSearchParams();
           qs.set('roomNumber', directRoom);
-          if (directHotel) qs.set('hotelId', directHotel);
           url += `?${qs.toString()}`;
+          fetchOptions.credentials = 'include';
         } else if (token) {
           headers.Authorization = `Bearer ${token}`;
         }
-        const res = await fetch(url, { headers, cache: 'no-store' });
-        if ((res.status === 401 || res.status === 403) && !directRoom) {
+        const res = await fetch(url, fetchOptions);
+        if (res.status === 401 || res.status === 403) {
+          setPayload(OFFLINE_DEFAULT);
+          if (directRoom) {
+            setView('unauthorized');
+            return;
+          }
           localStorage.removeItem(LS_TOKEN);
           localStorage.removeItem(LS_CACHE);
-          setPayload(OFFLINE_DEFAULT);
           startPairing();
           return;
         }
@@ -473,7 +477,9 @@ const TvDisplayPage: React.FC = () => {
         if (nextJson !== lastPayloadJsonRef.current) {
           lastPayloadJsonRef.current = nextJson;
           setPayload(data);
-          try { localStorage.setItem(LS_CACHE, nextJson); } catch { /* ignore */ }
+          if (!directRoom) {
+            try { localStorage.setItem(LS_CACHE, nextJson); } catch { /* ignore */ }
+          }
         }
         setView((prev) => (prev === 'welcome' ? prev : 'welcome'));
         schedule(fetchScreen, 5000);
@@ -494,7 +500,7 @@ const TvDisplayPage: React.FC = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [directRoom, directHotel]);
+  }, [directRoom]);
 
   const selection = useMemo(() => selectScreen(payload, now), [payload, now]);
   const mode = selection.mode;
@@ -906,7 +912,62 @@ const TvDisplayPage: React.FC = () => {
           background: '#09080d',
         }}
       >
-        {view === 'pairing' ? (
+        {view === 'unauthorized' ? (
+          /* -------------------- UNAUTHORIZED ADMIN PREVIEW -------------------- */
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              padding: '0 48px',
+              background: 'radial-gradient(ellipse 88% 76% at 50% 34%, #1c1932 0%, #100e1c 48%, #07070c 100%)',
+            }}
+          >
+            <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.26em', textTransform: 'uppercase', color: '#e8c594' }}>
+              Karuna Villa
+            </div>
+            <h2 className="tv-serif" style={{ fontSize: 48, margin: '12px 0 12px', color: '#faf7f2' }}>
+              Admin Sign-In Required
+            </h2>
+            <p style={{ fontSize: 18, color: 'rgba(248,244,238,0.82)', maxWidth: 620, lineHeight: 1.55, margin: 0 }}>
+              Room TV preview is restricted to signed-in staff. Sign in to the Admin Dashboard to preview Room {directRoom}, or open /tv on a room television to pair it.
+            </p>
+            <div style={{ display: 'flex', gap: 16, marginTop: 32 }}>
+              <a
+                href="/login"
+                style={{
+                  padding: '12px 26px',
+                  borderRadius: 999,
+                  background: '#e8c594',
+                  color: '#16131f',
+                  fontWeight: 700,
+                  fontSize: 15,
+                  textDecoration: 'none',
+                }}
+              >
+                Go to Admin Login
+              </a>
+              <a
+                href="/tv"
+                style={{
+                  padding: '12px 26px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(232,197,148,0.45)',
+                  color: '#faf7f2',
+                  fontWeight: 600,
+                  fontSize: 15,
+                  textDecoration: 'none',
+                }}
+              >
+                Pair a Room TV
+              </a>
+            </div>
+          </div>
+        ) : view === 'pairing' ? (
           /* -------------------- FIRST-SETUP PAIRING SCREEN -------------------- */
           <div
             style={{
