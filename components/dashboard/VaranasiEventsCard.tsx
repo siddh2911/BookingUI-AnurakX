@@ -35,6 +35,9 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
 
   const [data, setData] = useState<VaranasiEventsResponse | null>(null);
   const [activeTab, setActiveTab] = useState<'events' | 'news'>('events');
+  const [newsTopicFilter, setNewsTopicFilter] = useState<string>('ALL');
+  const [newsSearch, setNewsSearch] = useState<string>('');
+  const [visibleNewsCount, setVisibleNewsCount] = useState<number>(15);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -344,58 +347,127 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
           ))}
         </div>
       ) : (
-        <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-          {(data?.newsFeed || []).length === 0 ? (
-            <div className="py-12 text-center text-sm text-slate-400">
-              Live news feed temporarily unavailable. Click Refresh to retry.
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap gap-1.5">
+              {['ALL', 'SURGE', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Weather & Traffic', 'Pilgrimage Circuit', 'Hindi Local'].map((pill) => (
+                <button
+                  key={pill}
+                  type="button"
+                  onClick={() => {
+                    setNewsTopicFilter(pill);
+                    setVisibleNewsCount(15);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                    newsTopicFilter === pill
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : night
+                        ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {pill === 'ALL' ? `All (${data?.newsFeed?.length || 0})` : pill === 'SURGE' ? `Surge Signals (${surgeNewsCount})` : pill}
+                </button>
+              ))}
             </div>
-          ) : (
-            (data?.newsFeed || []).map((item, idx) => (
-              <a
-                key={idx}
-                href={item.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`block p-3.5 rounded-xl border transition group ${
-                  night
-                    ? 'bg-slate-800/60 border-slate-700 hover:border-amber-500/50'
-                    : 'bg-slate-50/70 border-slate-200/70 hover:bg-white hover:shadow-sm'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      {item.demandSignal === 'HIGH_SURGE' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">
-                          <Flame size={10} /> Surge Signal (+{item.suggestedBoostPct}%)
-                        </span>
-                      ) : item.demandSignal === 'MODERATE_DEMAND' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                          <TrendingUp size={10} /> Demand Watch (+{item.suggestedBoostPct}%)
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/70 text-slate-600">
-                          City Update
-                        </span>
-                      )}
-                      <span className="text-[11px] font-semibold text-slate-400">{item.source}</span>
-                    </div>
-                    <p
-                      className={`text-sm font-semibold group-hover:text-blue-600 transition-colors ${
-                        night ? 'text-white' : 'text-slate-800'
+            <input
+              type="text"
+              value={newsSearch}
+              onChange={(e) => {
+                setNewsSearch(e.target.value);
+                setVisibleNewsCount(15);
+              }}
+              placeholder="Filter headlines..."
+              className={`px-3 py-1.5 rounded-xl border text-xs w-full sm:w-48 ${
+                night
+                  ? 'bg-slate-800 border-slate-700 text-white placeholder:text-slate-500'
+                  : 'bg-slate-50 border-slate-200 text-slate-800'
+              }`}
+            />
+          </div>
+
+          <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+            {(() => {
+              const q = newsSearch.trim().toLowerCase();
+              const filtered = (data?.newsFeed || []).filter((item) => {
+                if (newsTopicFilter === 'SURGE') {
+                  if (item.demandSignal !== 'HIGH_SURGE' && item.demandSignal !== 'MODERATE_DEMAND') return false;
+                } else if (newsTopicFilter !== 'ALL' && item.topic !== newsTopicFilter) {
+                  return false;
+                }
+                if (q && !item.title.toLowerCase().includes(q) && !item.source.toLowerCase().includes(q)) {
+                  return false;
+                }
+                return true;
+              });
+              if (filtered.length === 0) {
+                return (
+                  <div className="py-12 text-center text-sm text-slate-400">
+                    No news matching this filter. Click Refresh to fetch latest feeds.
+                  </div>
+                );
+              }
+              const visible = filtered.slice(0, visibleNewsCount);
+              return (
+                <>
+                  {visible.map((item, idx) => (
+                    <a
+                      key={idx}
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`block p-3.5 rounded-xl border transition group ${
+                        night
+                          ? 'bg-slate-800/60 border-slate-700 hover:border-amber-500/50'
+                          : 'bg-slate-50/70 border-slate-200/70 hover:bg-white hover:shadow-sm'
                       }`}
                     >
-                      {item.title}
-                    </p>
-                    {item.publishedAt && (
-                      <p className="text-[11px] text-slate-400 mt-1">{item.publishedAt}</p>
-                    )}
-                  </div>
-                  <ExternalLink size={15} className="shrink-0 text-slate-400 group-hover:text-blue-600 mt-1" />
-                </div>
-              </a>
-            ))
-          )}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            {item.demandSignal === 'HIGH_SURGE' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">
+                                <Flame size={10} /> Surge Signal (+{item.suggestedBoostPct}%)
+                              </span>
+                            ) : item.demandSignal === 'MODERATE_DEMAND' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                                <TrendingUp size={10} /> Demand Watch (+{item.suggestedBoostPct}%)
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/70 text-slate-600">
+                                {item.topic || 'City Update'}
+                              </span>
+                            )}
+                            <span className="text-[11px] font-semibold text-slate-400">{item.source}</span>
+                          </div>
+                          <p
+                            className={`text-sm font-semibold group-hover:text-blue-600 transition-colors ${
+                              night ? 'text-white' : 'text-slate-800'
+                            }`}
+                          >
+                            {item.title}
+                          </p>
+                          {item.publishedAt && (
+                            <p className="text-[11px] text-slate-400 mt-1">{item.publishedAt}</p>
+                          )}
+                        </div>
+                        <ExternalLink size={15} className="shrink-0 text-slate-400 group-hover:text-blue-600 mt-1" />
+                      </div>
+                    </a>
+                  ))}
+                  {filtered.length > visible.length && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleNewsCount((c) => c + 15)}
+                      className="w-full py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                    >
+                      Show More News ({filtered.length - visible.length} remaining)
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+          </div>
         </div>
       )}
     </div>

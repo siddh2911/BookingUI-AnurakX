@@ -16,6 +16,7 @@ export interface VaranasiNewsItem {
   title: string;
   link: string;
   source: string;
+  topic?: string;
   publishedAt: string;
   demandSignal: 'HIGH_SURGE' | 'MODERATE_DEMAND' | 'INFO' | string;
   suggestedBoostPct: number;
