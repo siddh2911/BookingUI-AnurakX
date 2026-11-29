@@ -268,11 +268,16 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                             Add Payment
                         </button>
                         <button
-                            onClick={async () => await generateInvoice(booking)}
+                            onClick={async () => {
+                                if (onLoadPayments) {
+                                    await onLoadPayments();
+                                }
+                                await generateInvoice(booking, undefined, payments, booking.additionalCharges);
+                            }}
                             className="flex-1 flex justify-center items-center gap-2 py-3 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-50 transition shadow-sm"
                         >
                             <Download size={18} />
-                            Receipt
+                            Download Folio
                         </button>
                     </div>
                     {onSendReviewRequest && (
