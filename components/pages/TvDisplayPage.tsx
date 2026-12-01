@@ -1,13 +1,31 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { API_BASE_URL } from '../../constants/api';
-import { Calendar, Clock, KeyRound, MapPin, Sparkles, ShieldCheck, MessageCircle, Lock, Check, Wifi, Maximize2, Music, Volume2, VolumeX } from 'lucide-react';
+import { Calendar, Clock, KeyRound, MapPin, Sparkles, ShieldCheck, MessageCircle, Lock, Check, Wifi, Maximize2, Music, Volume2, VolumeX, Sun, CloudSun, Cloud, CloudFog, CloudRain, CloudLightning, Flame, Sunrise } from 'lucide-react';
 
 interface TvBooking {
   id: string;
   guestFirstName: string;
   checkIn: string;  // yyyy-MM-dd
   checkout: string; // yyyy-MM-dd
+}
+
+interface KashiTodayData {
+  live: boolean;
+  temperatureC?: number | null;
+  highC?: number | null;
+  lowC?: number | null;
+  weatherCode?: number;
+  condition?: string;
+  icon?: string;
+  sunrise?: string | null;
+  bestBoatTime?: string | null;
+  sunset?: string | null;
+  aartiStart?: string | null;
+  aartiLocation?: string;
+  fogWarning?: boolean;
+  minVisibilityM?: number | null;
+  fetchedAt?: string;
 }
 
 interface TvPayload {
@@ -50,6 +68,7 @@ interface TvPayload {
     roomNumber?: string;
     version?: number;
   };
+  kashiToday?: KashiTodayData;
 }
 
 type ScreenMode = 'stay' | 'checkout' | 'vacant';
@@ -152,6 +171,24 @@ function nightsBetween(a: string, b: string): number {
   const [y1, m1, d1] = a.split('-').map(Number);
   const [y2, m2, d2] = b.split('-').map(Number);
   return Math.max(1, Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000));
+}
+
+function renderKashiWeatherIcon(icon?: string, size = 18) {
+  switch (icon) {
+    case 'sun':
+      return <Sun size={size} color="#f5d08a" />;
+    case 'cloud':
+      return <Cloud size={size} color="#d6d2cc" />;
+    case 'fog':
+      return <CloudFog size={size} color="#fcd34d" />;
+    case 'rain':
+      return <CloudRain size={size} color="#93c5fd" />;
+    case 'storm':
+      return <CloudLightning size={size} color="#fcd34d" />;
+    case 'partly-cloudy':
+    default:
+      return <CloudSun size={size} color="#f5d08a" />;
+  }
 }
 
 function cleanPropertyTitle(raw?: string): string {
@@ -1294,7 +1331,7 @@ const TvDisplayPage: React.FC = () => {
             </div>
 
             {/* Hero Column */}
-            <div style={{ position: 'absolute', left: 64, top: mode === 'checkout' ? 142 : 164, width: 780 }}>
+            <div style={{ position: 'absolute', left: 64, top: mode === 'checkout' ? 142 : (mode === 'stay' && payload.kashiToday?.live ? 140 : 164), width: 780 }}>
               <div style={{ width: 46, height: 3, borderRadius: 3, background: 'linear-gradient(90deg, #e8c594, #e97254)', marginBottom: 18, boxShadow: '0 0 14px rgba(232,197,148,0.45)' }} />
               <h1
                 className="tv-serif"
@@ -1375,6 +1412,173 @@ const TvDisplayPage: React.FC = () => {
                   </>
                 )}
               </div>
+
+              {/* Kashi Today — Stay Mode (Full 3-line Concierge Card) */}
+              {mode === 'stay' && payload.kashiToday?.live && (
+                <div
+                  className="tv-glass"
+                  style={{
+                    marginTop: 18,
+                    maxWidth: 640,
+                    borderRadius: 22,
+                    padding: '13px 20px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 7,
+                  }}
+                >
+                  {payload.kashiToday.fogWarning && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '6px 12px',
+                        borderRadius: 11,
+                        background: 'rgba(245, 158, 11, 0.18)',
+                        border: '1px solid rgba(251, 191, 36, 0.45)',
+                        color: '#fde68a',
+                        fontSize: 13.5,
+                        fontWeight: 700,
+                        marginBottom: 2,
+                      }}
+                    >
+                      <CloudFog size={15} color="#fcd34d" style={{ flex: 'none' }} />
+                      <span>Morning fog expected — allow extra time for sunrise boat</span>
+                    </div>
+                  )}
+
+                  {/* Line 1: Kashi Today + Live Weather */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 16, fontWeight: 700, color: '#faf7f2' }}>
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          letterSpacing: '0.16em',
+                          textTransform: 'uppercase',
+                          color: '#e8c594',
+                          paddingRight: 2,
+                        }}
+                      >
+                        Kashi Today
+                      </span>
+                      <span style={{ width: 1, height: 14, background: 'rgba(255,247,235,0.22)' }} />
+                      {renderKashiWeatherIcon(payload.kashiToday.icon, 18)}
+                      <span>
+                        {payload.kashiToday.temperatureC != null ? `${payload.kashiToday.temperatureC}°C` : ''}
+                        {payload.kashiToday.condition ? ` · ${payload.kashiToday.condition}` : ''}
+                      </span>
+                    </div>
+                    {payload.kashiToday.highC != null && payload.kashiToday.lowC != null && (
+                      <span
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: 'rgba(243,237,229,0.82)',
+                          background: 'rgba(255,247,235,0.08)',
+                          border: '1px solid rgba(255,247,235,0.14)',
+                          padding: '3px 10px',
+                          borderRadius: 999,
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        H {payload.kashiToday.highC}° · L {payload.kashiToday.lowC}°
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Line 2: Ganga Aarti */}
+                  {payload.kashiToday.aartiStart && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 15, fontWeight: 600, color: 'rgba(248,244,238,0.92)' }}>
+                      <Flame size={15} color="#f0a46b" style={{ flex: 'none' }} />
+                      <span>
+                        Ganga Aarti ~{payload.kashiToday.aartiStart}, {payload.kashiToday.aartiLocation || 'Dashashwamedh Ghat'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Line 3: Sunrise & Best Boat Time */}
+                  {payload.kashiToday.sunrise && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 15, fontWeight: 600, color: 'rgba(248,244,238,0.88)' }}>
+                      <Sunrise size={15} color="#e8c594" style={{ flex: 'none' }} />
+                      <span>
+                        Sunrise {payload.kashiToday.sunrise}
+                        {payload.kashiToday.bestBoatTime ? ` — best boat time ${payload.kashiToday.bestBoatTime}` : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Kashi Today — Vacant Mode (Compact Strip) */}
+              {mode === 'vacant' && payload.kashiToday?.live && (
+                <div
+                  className="tv-glass"
+                  style={{
+                    marginTop: 16,
+                    maxWidth: 660,
+                    borderRadius: 16,
+                    padding: '9px 16px',
+                    display: 'inline-flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 10,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    color: 'rgba(248,244,238,0.92)',
+                  }}
+                >
+                  <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#e8c594' }}>
+                    Kashi Today
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {renderKashiWeatherIcon(payload.kashiToday.icon, 15)}
+                    <span>
+                      {payload.kashiToday.temperatureC != null ? `${payload.kashiToday.temperatureC}°C` : ''}
+                      {payload.kashiToday.condition ? ` ${payload.kashiToday.condition}` : ''}
+                    </span>
+                  </span>
+                  {payload.kashiToday.aartiStart && (
+                    <>
+                      <span style={{ color: 'rgba(232,197,148,0.45)' }}>·</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <Flame size={13} color="#f0a46b" />
+                        Aarti ~{payload.kashiToday.aartiStart}
+                      </span>
+                    </>
+                  )}
+                  {payload.kashiToday.sunrise && (
+                    <>
+                      <span style={{ color: 'rgba(232,197,148,0.45)' }}>·</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <Sunrise size={13} color="#e8c594" />
+                        Sunrise {payload.kashiToday.sunrise}
+                        {payload.kashiToday.bestBoatTime ? ` (boat ${payload.kashiToday.bestBoatTime})` : ''}
+                      </span>
+                    </>
+                  )}
+                  {payload.kashiToday.fogWarning && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '2px 9px',
+                        borderRadius: 999,
+                        background: 'rgba(245, 158, 11, 0.2)',
+                        border: '1px solid rgba(251, 191, 36, 0.45)',
+                        color: '#fde68a',
+                        fontSize: 12,
+                        fontWeight: 700,
+                      }}
+                    >
+                      <CloudFog size={12} color="#fcd34d" />
+                      Fog advisory
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Checkout Checklist */}
               {mode === 'checkout' && (payload.screen?.checkoutSteps || []).length > 0 && (
