@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { Booking, BookingStatus, Room, HousekeepingTask } from '../../types';
+import { getBookingRegistrationSummary, RegistrationSummary } from '../../services/complianceApi';
 import { parseYmd } from '../../lib/dateUtils';
 import PlatformIcon from '../common/PlatformIcon';
 import { useTheme } from '../../hooks/useTheme';
@@ -263,8 +264,30 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     await executeStatusUpdate(pending.bookingId, pending.guestName, pending.roomNumber, pending.nextStatus);
   };
 
-  const triggerOptimisticStatus = (booking: Booking, nextStatus: BookingStatus) => {
+  const [idGuardPrompt, setIdGuardPrompt] = useState<{
+    booking: Booking;
+    summary: RegistrationSummary;
+  } | null>(null);
+
+  const triggerOptimisticStatus = (booking: Booking, nextStatus: BookingStatus, overrideIdCheck = false) => {
     if (!isAdmin || !onUpdateStatus) return;
+
+    // Soft check-in guard: warn if guest ID registration is missing, with Override option
+    if (nextStatus === BookingStatus.CHECKED_IN && !overrideIdCheck) {
+      void getBookingRegistrationSummary(booking.id)
+        .then((summary) => {
+          if (summary.withValidId === 0 || summary.withValidId < summary.totalRegistered) {
+            setIdGuardPrompt({ booking, summary });
+          } else {
+            triggerOptimisticStatus(booking, nextStatus, true);
+          }
+        })
+        .catch(() => {
+          // If compliance check fails/unavailable, do not hard-block check-in
+          triggerOptimisticStatus(booking, nextStatus, true);
+        });
+      return;
+    }
 
     if (pendingActionRef.current) {
       void commitPendingActionNow();
@@ -1204,6 +1227,67 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
               <RotateCcw size={12} />
               Undo
             </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Soft ID Check-in Guard Prompt (with Register ID or Override) */}
+      <AnimatePresence>
+        {idGuardPrompt && (
+          <motion.div
+            role="alertdialog"
+            aria-label="Guest ID registration missing"
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className="fixed bottom-20 sm:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 max-w-md bg-slate-900 text-white px-4 py-3.5 rounded-2xl shadow-2xl border border-amber-400/50 space-y-2.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <div className="font-bold text-amber-200">
+                    ID missing ({idGuardPrompt.summary.withValidId} of {Math.max(1, idGuardPrompt.summary.totalRegistered)} adults)
+                  </div>
+                  <div className="text-slate-300 mt-0.5">
+                    {idGuardPrompt.booking.guestName} · Room {idGuardPrompt.booking.roomId}. Capture ID for Police Register / Form C, or override check-in.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss ID warning"
+                onClick={() => setIdGuardPrompt(null)}
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-300"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const b = idGuardPrompt.booking;
+                  setIdGuardPrompt(null);
+                  (onAddPayment ?? onEditBooking)?.(b);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white text-slate-900 text-xs font-bold hover:bg-slate-100 transition"
+              >
+                Register ID
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const b = idGuardPrompt.booking;
+                  setIdGuardPrompt(null);
+                  triggerOptimisticStatus(b, BookingStatus.CHECKED_IN, true);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 transition"
+              >
+                Override &amp; Check In
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

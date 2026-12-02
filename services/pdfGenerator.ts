@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
 import { Booking, Payment, Room } from '../types';
 import { MonthlyPnlReport } from './financeApi';
+import { GuestRegisterEntry } from './complianceApi';
 import { API_BASE_URL } from '../constants/api';
 import { getTvSettings } from './api';
 
@@ -518,4 +519,56 @@ export const generateInvoice = async (
 
     const safeGuestName = (serverFolio?.guestName || booking.guestName || 'Guest').replace(/[^a-zA-Z0-9]/g, '_').substring(0, 15);
     doc.save(`${propName.replace(/\s+/g, '')}_Folio_${safeGuestName}_${String(booking.id).substring(0, 6)}.pdf`);
+};
+
+export const generateGuestRegisterPdf = (
+    entries: GuestRegisterEntry[],
+    fromDate: string,
+    toDate: string,
+    propertyName = 'Karuna Villa, Varanasi'
+) => {
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const primary: [number, number, number] = [15, 23, 42];
+    const secondary: [number, number, number] = [71, 85, 105];
+
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...primary);
+    doc.text(`${propertyName.toUpperCase()} — POLICE GUEST REGISTER & FORM C LOG`, 14, 16);
+
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...secondary);
+    doc.text(`Period: ${fromDate} to ${toDate}  |  Total Adults Registered: ${entries.length}`, 14, 22);
+    doc.text(`Printed: ${new Date().toLocaleString('en-IN')}`, 283, 16, { align: 'right' });
+
+    const body = entries.map((e, i) => [
+        String(i + 1),
+        e.roomNumber || '-',
+        `${e.checkInDate || '-'}\n${e.checkOutDate || '-'}`,
+        e.fullName || '-',
+        e.mobileNumber || '-',
+        e.nationality || 'India',
+        e.idType || '-',
+        e.foreignGuest && e.passportNo ? e.passportNo : (e.idNumberMasked || '-'),
+        e.foreignGuest ? `${e.visaNo || '-'} (${e.visaType || '-'})` : '-',
+        `${e.arrivedFrom || '-'} -> ${e.nextDestination || '-'}`,
+        e.purpose || '-',
+        e.foreignGuest ? (e.formCReference || (e.formCSubmittedAt ? 'Submitted' : 'PENDING')) : 'N/A',
+    ]);
+
+    autoTable(doc, {
+        startY: 27,
+        head: [[
+            '#', 'Room', 'In / Out', 'Guest Name', 'Mobile', 'Nationality',
+            'ID Type', 'Masked ID / Passport', 'Visa', 'From -> Next', 'Purpose', 'Form C'
+        ]],
+        body,
+        theme: 'grid',
+        headStyles: { fillColor: primary, textColor: [255, 255, 255], fontSize: 7.5, fontStyle: 'bold' },
+        styles: { fontSize: 7.5, cellPadding: 2, overflow: 'linebreak' },
+        margin: { left: 10, right: 10 },
+    });
+
+    doc.save(`KarunaVilla_GuestRegister_${fromDate}_to_${toDate}.pdf`);
 };

@@ -62,6 +62,7 @@ import ChannelManagerPage from './components/pages/ChannelManagerPage';
 import MarketingPage from './components/pages/MarketingPage';
 import HouseRulesPage from './components/pages/HouseRulesPage';
 import LogsPage from './components/pages/LogsPage';
+import GuestRegisterPage from './components/pages/GuestRegisterPage';
 import LoginPage from './components/pages/LoginPage';
 import UnauthorizedPage from './components/pages/UnauthorizedPage';
 import TvDisplayPage from './components/pages/TvDisplayPage';
@@ -1660,6 +1661,7 @@ export default function App() {
             <Route path="house-rules" element={renderAdminRoute(<HouseRulesPage />)} />
             <Route path="finance" element={renderAdminRoute(<FinancePage rooms={rooms} />)} />
             <Route path="logs" element={renderAdminRoute(<LogsPage logs={logs} />)} />
+            <Route path="compliance" element={renderAdminRoute(<GuestRegisterPage />)} />
             <Route path="channels" element={<ChannelManagerPage rooms={rooms} bookings={bookings} onRefreshBookings={fetchBookings} />} />
           </Route>
           { }

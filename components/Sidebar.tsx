@@ -14,6 +14,7 @@ import {
   Sparkles,
   Lock,
   BookOpen,
+  Shield,
   X,
 } from 'lucide-react';
 import { NavLink, Link } from 'react-router-dom';
@@ -61,6 +62,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         { to: '/calendar', icon: <Calendar size={18} />, label: t('calendar') },
         { to: '/bookings', icon: <CalendarDays size={18} />, label: t('bookings'), restricted: true },
         { to: '/guests', icon: <Users size={18} />, label: t('guests') },
+        { to: '/compliance', icon: <Shield size={18} />, label: 'Guest Register', restricted: true },
       ],
     },
     {

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import Modal from '../ui/Modal';
 import { Booking, BookingStatus, Payment, PaymentMethod, PaymentType } from '../../types';
-import { CreditCard, Calendar, Download, MessageCircle, Receipt, AlertCircle, CheckCircle2, LogOut, XCircle, UserX } from 'lucide-react';
+import { CreditCard, Calendar, Download, MessageCircle, Receipt, AlertCircle, CheckCircle2, LogOut, XCircle, UserX, ShieldCheck } from 'lucide-react';
 import { generateInvoice } from '../../services/pdfGenerator';
 import { getTvSettings } from '../../services/api';
 import PlatformIcon from '../common/PlatformIcon';
 import UpiQr from '../common/UpiQr';
 import { PaymentPrefill } from './PaymentModal';
+import GuestRegistrationTab from './GuestRegistrationTab';
 
 interface BookingDetailsModalProps {
     isOpen: boolean;
@@ -34,6 +35,13 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
     onSendReviewRequest,
 }) => {
     const [upiConfig, setUpiConfig] = useState<{ vpa: string; payeeName: string }>({ vpa: '', payeeName: 'Karuna Villa' });
+    const [activeTab, setActiveTab] = useState<'overview' | 'registration'>('overview');
+
+    useEffect(() => {
+        if (isOpen) {
+            setActiveTab('overview');
+        }
+    }, [isOpen, booking?.id]);
 
     useEffect(() => {
         if (isOpen && booking?.id && onLoadPayments) {
@@ -85,6 +93,38 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                         {booking.status}
                     </span>
                 </div>
+
+                {/* Modal Tabs: Overview vs Police Guest Register / Form C */}
+                <div className="flex gap-1 p-1 bg-slate-100 rounded-xl">
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('overview')}
+                        className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition ${
+                            activeTab === 'overview'
+                                ? 'bg-white text-slate-900 shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        Overview &amp; Folio
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('registration')}
+                        className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition inline-flex items-center justify-center gap-1.5 ${
+                            activeTab === 'registration'
+                                ? 'bg-white text-slate-900 shadow-sm'
+                                : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <ShieldCheck size={14} className="text-emerald-600" />
+                        Registration &amp; Form C
+                    </button>
+                </div>
+
+                {activeTab === 'registration' ? (
+                    <GuestRegistrationTab booking={booking} />
+                ) : (
+                <>
 
                 {/* Lifecycle Quick Actions */}
                 {onUpdateStatus && (booking.status === BookingStatus.CONFIRMED || booking.status === BookingStatus.CHECKED_IN) && (
@@ -293,6 +333,8 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
                         </button>
                     )}
                 </div>
+                </>
+                )}
             </div>
         </Modal>
     );

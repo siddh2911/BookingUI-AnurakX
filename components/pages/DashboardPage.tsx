@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Dashboard from '../dashboard/Dashboard';
 import VaranasiEventsCard from '../dashboard/VaranasiEventsCard';
 import {
@@ -23,6 +24,7 @@ import { parseYmd } from '../../lib/dateUtils';
 import { Booking, BookingStatus, Room, HousekeepingTask } from '../../types';
 import { KPI_TARGETS } from '../../constants/kpiTargets';
 import { syncRoomIcal, syncAllRoomsIcal } from '../../services/api';
+import { FormCDueItem, getFormCDue } from '../../services/complianceApi';
 
 const extractFirstName = (rawName?: string, rawEmail?: string): string => {
   const candidate = (rawName && rawName !== 'Mock User' ? rawName : rawEmail || '').trim();
@@ -65,6 +67,23 @@ const formatRelativeCompact = (ms: number | null, nowMs: number): string => {
 export default function DashboardPage({ dashboardProps }: { dashboardProps: any }) {
   const { theme } = useTheme();
   const night = theme === 'night';
+  const navigate = useNavigate();
+
+  // Foreign-guest FRRO Form C 24h compliance alerts
+  const [formCDue, setFormCDue] = useState<FormCDueItem[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    getFormCDue()
+      .then((rows) => {
+        if (!cancelled && Array.isArray(rows)) setFormCDue(rows);
+      })
+      .catch(() => {
+        // Non-admin or unavailable: stay quiet
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Single shared fetch for Varanasi events (used by both header chip and bottom card)
   const varanasiEvents = useVaranasiEvents();
@@ -531,6 +550,25 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
                 )}
               </div>
             )}
+
+            {/* Red FRRO Form C Due Chip (Foreign Guests within 24h) */}
+            {formCDue.length > 0 && (() => {
+              const urgent = formCDue[0];
+              const chipText = urgent.overdue
+                ? `Form C overdue · ${formCDue.length}`
+                : `Form C due in ${urgent.hoursRemaining}h${formCDue.length > 1 ? ` (${formCDue.length})` : ''}`;
+              return (
+                <button
+                  type="button"
+                  onClick={() => navigate('/compliance')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold bg-rose-600 border-rose-500 text-white hover:bg-rose-700 transition shadow-sm"
+                  title={`${urgent.guestName} (Room ${urgent.roomNumber}, ${urgent.nationality})`}
+                >
+                  <AlertTriangle size={12} className="shrink-0" />
+                  <span>{chipText}</span>
+                </button>
+              );
+            })()}
 
             {/* Brushed-Gold Demand Radar Header Chip */}
             {totalWeeklyEvents > 0 && (
