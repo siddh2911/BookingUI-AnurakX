@@ -501,6 +501,27 @@ async function scanVisibleCalendar(page, reservationsByKey, clickedSignatures, t
   return newlyFound;
 }
 
+async function safeGoto(page, url) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      return;
+    } catch (err) {
+      const msg = String(err?.message || err || '');
+      if (msg.includes('ERR_ABORTED')) {
+        // Airbnb often redirects /hosting/calendar -> /multicalendar or /login, or a restored tab collides
+        await page.waitForTimeout(1500);
+        if (page.url().includes('airbnb.')) {
+          await page.waitForLoadState('domcontentloaded').catch(() => {});
+          return;
+        }
+        if (attempt < 2) continue;
+      }
+      throw err;
+    }
+  }
+}
+
 async function main() {
   console.log('\n=======================================================');
   console.log('  Karuna Villa — Airbnb Calendar Extractor');
@@ -523,7 +544,7 @@ async function main() {
 
   const page = context.pages()[0] || (await context.newPage());
   console.log('\n1. Opening Airbnb Calendar...');
-  await page.goto(`${config.airbnbBaseUrl}/hosting/calendar`, { waitUntil: 'domcontentloaded' });
+  await safeGoto(page, `${config.airbnbBaseUrl}/hosting/calendar`);
 
   console.log('\n👉 Log in with your phone number & OTP if prompted, and make sure your Calendar is visible.');
   await rl.question('Press ENTER to scan your selected date range on Calendar... ');

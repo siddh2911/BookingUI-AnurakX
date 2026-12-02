@@ -139,6 +139,10 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     return d.toISOString().split('T')[0];
   }, [today]);
 
+  // Keep latest onUpdateStatus in a ref so the unmount-flush effect only runs on true unmount
+  const onUpdateStatusRef = useRef(onUpdateStatus);
+  onUpdateStatusRef.current = onUpdateStatus;
+
   // Flush any pending optimistic action on unmount so changes aren't silently dropped
   useEffect(() => {
     return () => {
@@ -146,10 +150,10 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
         clearTimeout(pendingActionRef.current.timerId);
         const { bookingId, nextStatus } = pendingActionRef.current;
         pendingActionRef.current = null;
-        onUpdateStatus?.(bookingId, nextStatus);
+        onUpdateStatusRef.current?.(bookingId, nextStatus);
       }
     };
-  }, [onUpdateStatus]);
+  }, []);
 
   const getEffectiveStatus = (b: Booking): BookingStatus =>
     optimisticStatuses[String(b.id)] ?? b.status;

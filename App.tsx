@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import { getAllRooms, getAvailabilityForecast, syncRoomTv } from './services/api';
@@ -1470,6 +1470,9 @@ export default function App() {
     finally { setIsSubmittingPayment(false); }
   }, [isAdmin, isSubmittingPayment, selectedBooking, fetchBookings, fetchBookingPayments]);
 
+  const bookingsRef = useRef(bookings);
+  bookingsRef.current = bookings;
+
   const updateBookingStatus = useCallback(async (bookingId: string, status: BookingStatus) => {
     if (!isAdmin) {
       throw new Error("Access Denied: You do not have permission to update booking statuses.");
@@ -1490,7 +1493,7 @@ export default function App() {
     }
 
     if (status === BookingStatus.CHECKED_OUT) {
-      const checkedOutBooking = bookings.find(bk => String(bk.id) === String(bookingId));
+      const checkedOutBooking = bookingsRef.current.find(bk => String(bk.id) === String(bookingId));
       if (checkedOutBooking) {
         setHousekeepingTasks(hTasks => {
           const existing = hTasks.find(t => t.roomId === checkedOutBooking.roomId);
@@ -1501,7 +1504,7 @@ export default function App() {
     }
 
     fetchBookings();
-  }, [isAdmin, bookings, fetchBookings]);
+  }, [isAdmin, fetchBookings]);
 
   const handleDashboardFilter = useCallback((filter: any) => { setBookingFilter(filter); }, [setBookingFilter]);
 

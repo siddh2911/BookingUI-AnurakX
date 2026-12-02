@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -435,6 +436,26 @@ async function hasCaptchaChallenge(page) {
   }).catch(() => false);
 }
 
+async function safeGoto(page, url) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      return;
+    } catch (err) {
+      const msg = String(err?.message || err || '');
+      if (msg.includes('ERR_ABORTED')) {
+        await page.waitForTimeout(1500);
+        if (page.url().includes('airbnb.')) {
+          await page.waitForLoadState('domcontentloaded').catch(() => {});
+          return;
+        }
+        if (attempt < 2) continue;
+      }
+      throw err;
+    }
+  }
+}
+
 async function runExtractionJob(fromDate, toDate) {
   cancelRequested = false;
   job.status = 'scanning';
@@ -459,7 +480,7 @@ async function runExtractionJob(fromDate, toDate) {
     activeContext = await chromium.launchPersistentContext(profileDir, launchOpts);
 
     const page = activeContext.pages()[0] || (await activeContext.newPage());
-    await page.goto(`${config.airbnbBaseUrl}/hosting/calendar`, { waitUntil: 'domcontentloaded' });
+    await safeGoto(page, `${config.airbnbBaseUrl}/hosting/calendar`);
     await page.waitForTimeout(3500);
 
     const needsLogin =
@@ -554,7 +575,7 @@ async function runExtractionJob(fromDate, toDate) {
           throw new Error('Airbnb requested an extra security challenge after OTP on the server IP. Please use Airbnb CSV Upload or iCal Sync instead.');
         }
 
-        await page.goto(`${config.airbnbBaseUrl}/hosting/calendar`, { waitUntil: 'domcontentloaded' });
+        await safeGoto(page, `${config.airbnbBaseUrl}/hosting/calendar`);
         await page.waitForTimeout(3500);
         if (page.url().includes('/login')) {
           throw new Error('Airbnb login did not complete (invalid/expired OTP or extra verification required).');
@@ -643,7 +664,19 @@ async function runExtractionJob(fromDate, toDate) {
   }
 }
 
-const BRIDGE_TOKEN = process.env.AIRBNB_BRIDGE_TOKEN || '';
+const BRIDGE_TOKEN = (process.env.AIRBNB_BRIDGE_TOKEN || '').trim();
+if (!BRIDGE_TOKEN) {
+  console.error('❌ Refusing to start Airbnb bridge: AIRBNB_BRIDGE_TOKEN env var is empty or missing.');
+  console.error('   Set the same secret in AIRBNB_BRIDGE_TOKEN (bridge) and APP_AIRBNB_BRIDGE_TOKEN / AIRBNB_BRIDGE_TOKEN (Spring backend).');
+  process.exit(1);
+}
+
+function tokensEqual(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 function setCors(req, res) {
   const origin = req.headers.origin;
@@ -688,7 +721,7 @@ const server = http.createServer(async (req, res) => {
   if (origin && !ALLOWED_ORIGINS.has(origin)) {
     return sendJson(res, 403, { error: 'Origin not allowed.' });
   }
-  if (BRIDGE_TOKEN && req.headers['x-bridge-token'] !== BRIDGE_TOKEN) {
+  if (!tokensEqual(req.headers['x-bridge-token'], BRIDGE_TOKEN)) {
     return sendJson(res, 401, { error: 'Unauthorized bridge request.' });
   }
   if (req.method === 'POST' && origin && !ALLOWED_ORIGINS.has(origin)) {
