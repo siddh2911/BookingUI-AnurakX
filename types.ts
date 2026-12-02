@@ -99,7 +99,12 @@ export interface Room {
   pricePerNight: number;
   status: RoomStatus;
   cleanStatus?: 'CLEAN' | 'DIRTY' | 'INSPECTED' | 'MAINTENANCE';
+  hasIcal?: boolean;
   lastSyncTime?: string | null;
+  lastSyncAttemptAt?: string | null;
+  lastSyncStatus?: 'OK' | 'FAILED' | string | null;
+  lastSyncError?: string | null;
+  lastSyncConflictsSkipped?: number;
   amenities: string[];
 }
 

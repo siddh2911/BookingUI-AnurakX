@@ -1,13 +1,24 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { API_BASE_URL } from '../../constants/api';
-import { Calendar, Clock, KeyRound, MapPin, Sparkles, ShieldCheck, MessageCircle, Lock, Check, Wifi, Maximize2, Music, Volume2, VolumeX, Sun, CloudSun, Cloud, CloudFog, CloudRain, CloudLightning, Flame, Sunrise } from 'lucide-react';
+import { Calendar, Clock, KeyRound, MapPin, Sparkles, ShieldCheck, MessageCircle, Lock, Check, Wifi, Maximize2, Music, Volume2, VolumeX, Sun, CloudSun, Cloud, CloudFog, CloudRain, CloudLightning, Flame, Sunrise, Globe } from 'lucide-react';
+import { TV_TRANSLATIONS, GUEST_LANGUAGE_OPTIONS, normalizeTvLanguage, TvLanguage } from '../../translations';
 
 interface TvBooking {
   id: string;
   guestFirstName: string;
+  guestLanguage?: string;
   checkIn: string;  // yyyy-MM-dd
   checkout: string; // yyyy-MM-dd
+}
+
+interface TvTranslatedFields {
+  welcomeMessage?: string;
+  checkoutMessage?: string;
+  betweenStaysMessage?: string;
+  houseRules?: string[];
+  checkoutSteps?: string[];
+  contactNote?: string;
 }
 
 interface KashiTodayData {
@@ -68,6 +79,8 @@ interface TvPayload {
     roomNumber?: string;
     version?: number;
   };
+  guestLanguage?: string;
+  translations?: Record<string, TvTranslatedFields>;
   kashiToday?: KashiTodayData;
 }
 
@@ -544,12 +557,50 @@ const TvDisplayPage: React.FC = () => {
   const activeBooking = selection.booking;
   const tz = payload.property?.timeZone || 'Asia/Kolkata';
 
+  // Active display language: defaults to active guest's preferredLanguage; guest can toggle EN <-> native on remote
+  const defaultGuestLang: TvLanguage = useMemo(
+    () => normalizeTvLanguage(activeBooking?.guestLanguage || payload.guestLanguage),
+    [activeBooking?.guestLanguage, payload.guestLanguage]
+  );
+  const [langOverride, setLangOverride] = useState<TvLanguage | null>(null);
+  useEffect(() => {
+    setLangOverride(null);
+  }, [defaultGuestLang]);
+
+  const secondaryLang: TvLanguage = defaultGuestLang !== 'en' ? defaultGuestLang : 'hi';
+  const activeLang: TvLanguage = langOverride ?? defaultGuestLang;
+  const t = TV_TRANSLATIONS[activeLang] || TV_TRANSLATIONS.en;
+  const dynamicTr = activeLang !== 'en' ? payload.translations?.[activeLang] : undefined;
+  const secondaryShortLabel =
+    GUEST_LANGUAGE_OPTIONS.find((o) => o.code === secondaryLang)?.shortLabel || 'हिं';
+
+  const toggleLanguage = () => {
+    setLangOverride((prev) => {
+      const current = prev ?? defaultGuestLang;
+      return current === 'en' ? secondaryLang : 'en';
+    });
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'l' || e.key === 'L') {
+        toggleLanguage();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [defaultGuestLang, secondaryLang]);
+
   const { headline, body } = useMemo(() => {
     const s = payload.screen;
-    if (mode === 'stay') return applyName(s.welcomeMessage || 'Welcome, {name}!', activeBooking?.guestFirstName || '');
-    if (mode === 'checkout') return applyName(s.checkoutMessage || 'Good morning, {name}.', activeBooking?.guestFirstName || '');
-    return applyName(s.betweenStaysMessage || 'Welcome!', '');
-  }, [payload, mode, activeBooking]);
+    if (mode === 'stay') {
+      return applyName(dynamicTr?.welcomeMessage || s.welcomeMessage || 'Welcome, {name}!', activeBooking?.guestFirstName || '');
+    }
+    if (mode === 'checkout') {
+      return applyName(dynamicTr?.checkoutMessage || s.checkoutMessage || 'Good morning, {name}.', activeBooking?.guestFirstName || '');
+    }
+    return applyName(dynamicTr?.betweenStaysMessage || s.betweenStaysMessage || 'Welcome!', '');
+  }, [payload, mode, activeBooking, dynamicTr]);
 
   const photoUrl = useMemo(() => resolvePhotoUrl(payload, mode), [payload, mode]);
 
@@ -594,13 +645,25 @@ const TvDisplayPage: React.FC = () => {
   );
 
   const rulesList = useMemo(() => {
-    const list = [...(payload.screen?.houseRules || [])];
+    const baseRules = (dynamicTr?.houseRules && dynamicTr.houseRules.length > 0)
+      ? dynamicTr.houseRules
+      : (payload.screen?.houseRules || []);
+    const list = [...baseRules];
     if (payload.screen?.quietHoursFrom && payload.screen?.quietHoursTo) {
-      const q = `Quiet hours ${formatHm12(payload.screen.quietHoursFrom)} to ${formatHm12(payload.screen.quietHoursTo)}`;
-      if (!list.some(r => r.toLowerCase().includes('quiet hours'))) list.push(q);
+      const q = `Quiet hours ${formatHm12(payload.screen.quietHoursFrom)} ${t.to} ${formatHm12(payload.screen.quietHoursTo)}`;
+      if (activeLang === 'en' && !list.some(r => r.toLowerCase().includes('quiet hours'))) list.push(q);
     }
     return list.slice(0, 4);
-  }, [payload]);
+  }, [payload, dynamicTr, activeLang, t.to]);
+
+  const checkoutStepsList = useMemo(() => {
+    if (dynamicTr?.checkoutSteps && dynamicTr.checkoutSteps.length > 0) {
+      return dynamicTr.checkoutSteps;
+    }
+    return payload.screen?.checkoutSteps || [];
+  }, [payload, dynamicTr]);
+
+  const contactNoteText = dynamicTr?.contactNote || payload.screen?.contactNote || '';
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
@@ -1314,6 +1377,30 @@ const TvDisplayPage: React.FC = () => {
                   );
                 })()}
 
+                <button
+                  type="button"
+                  onClick={toggleLanguage}
+                  title="Switch language (L)"
+                  className="tv-glass"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '10px 14px',
+                    borderRadius: 18,
+                    color: '#faf7f2',
+                    fontSize: 13.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    letterSpacing: '0.02em',
+                  }}
+                >
+                  <Globe size={15} color="#e8c594" />
+                  <span style={{ color: activeLang === 'en' ? '#e8c594' : 'rgba(243,237,229,0.58)' }}>EN</span>
+                  <span style={{ color: 'rgba(243,237,229,0.35)' }}>/</span>
+                  <span style={{ color: activeLang !== 'en' ? '#e8c594' : 'rgba(243,237,229,0.58)' }}>{secondaryShortLabel}</span>
+                </button>
+
                 <div className="tv-glass" style={{ textAlign: 'right', padding: '12px 22px 13px 24px', borderRadius: 22 }}>
                   <div className="tv-serif" style={{ fontSize: 40, lineHeight: 1, display: 'flex', justifyContent: 'flex-end', alignItems: 'baseline', fontVariantNumeric: 'tabular-nums' }}>
                     <span>{timeParts.digits}</span>
@@ -1357,7 +1444,7 @@ const TvDisplayPage: React.FC = () => {
                   <>
                     <span className="tv-glass" style={{ padding: '10px 18px 10px 14px', borderRadius: 999, fontSize: 17, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                       <Calendar size={18} color="#e8c594" />
-                      {formatShortDate(activeBooking.checkIn)} to {formatShortDate(activeBooking.checkout)} · {nightsBetween(activeBooking.checkIn, activeBooking.checkout)} nights
+                      {formatShortDate(activeBooking.checkIn)} {t.to} {formatShortDate(activeBooking.checkout)} · {nightsBetween(activeBooking.checkIn, activeBooking.checkout)} {t.nights}
                     </span>
                     <span
                       style={{
@@ -1374,7 +1461,7 @@ const TvDisplayPage: React.FC = () => {
                       }}
                     >
                       <Clock size={18} color="#fffdf9" />
-                      Checkout {formatShortDate(activeBooking.checkout).split(',')[0]} {formatHm12(payload.screen?.checkoutTime || '11:00')}
+                      {t.checkout} {formatShortDate(activeBooking.checkout).split(',')[0]} {formatHm12(payload.screen?.checkoutTime || '11:00')}
                     </span>
                   </>
                 )}
@@ -1395,7 +1482,7 @@ const TvDisplayPage: React.FC = () => {
                     }}
                   >
                     <Clock size={18} color="#fffdf9" />
-                    Checkout today by {formatHm12(payload.screen?.checkoutTime || '11:00')}
+                    {t.checkoutTodayBy} {formatHm12(payload.screen?.checkoutTime || '11:00')}
                   </span>
                 )}
 
@@ -1403,11 +1490,11 @@ const TvDisplayPage: React.FC = () => {
                   <>
                     <span className="tv-glass" style={{ padding: '10px 18px 10px 14px', borderRadius: 999, fontSize: 17, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                       <KeyRound size={18} color="#e8c594" />
-                      Check-in from {formatHm12(payload.screen?.checkInTime || '14:00')}
+                      {t.checkInFrom} {formatHm12(payload.screen?.checkInTime || '14:00')}
                     </span>
                     <span className="tv-glass" style={{ padding: '10px 18px 10px 14px', borderRadius: 999, fontSize: 17, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 10 }}>
                       <Clock size={18} color="#e8c594" />
-                      Checkout by {formatHm12(payload.screen?.checkoutTime || '11:00')}
+                      {t.checkoutBy} {formatHm12(payload.screen?.checkoutTime || '11:00')}
                     </span>
                   </>
                 )}
@@ -1444,7 +1531,7 @@ const TvDisplayPage: React.FC = () => {
                       }}
                     >
                       <CloudFog size={15} color="#fcd34d" style={{ flex: 'none' }} />
-                      <span>Morning fog expected — allow extra time for sunrise boat</span>
+                      <span>{t.fogBanner}</span>
                     </div>
                   )}
 
@@ -1461,7 +1548,7 @@ const TvDisplayPage: React.FC = () => {
                           paddingRight: 2,
                         }}
                       >
-                        Kashi Today
+                        {t.kashiToday}
                       </span>
                       <span style={{ width: 1, height: 14, background: 'rgba(255,247,235,0.22)' }} />
                       {renderKashiWeatherIcon(payload.kashiToday.icon, 18)}
@@ -1493,7 +1580,7 @@ const TvDisplayPage: React.FC = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 15, fontWeight: 600, color: 'rgba(248,244,238,0.92)' }}>
                       <Flame size={15} color="#f0a46b" style={{ flex: 'none' }} />
                       <span>
-                        Ganga Aarti ~{payload.kashiToday.aartiStart}, {payload.kashiToday.aartiLocation || 'Dashashwamedh Ghat'}
+                        {t.gangaAarti} ~{payload.kashiToday.aartiStart}, {payload.kashiToday.aartiLocation || 'Dashashwamedh Ghat'}
                       </span>
                     </div>
                   )}
@@ -1503,8 +1590,8 @@ const TvDisplayPage: React.FC = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 15, fontWeight: 600, color: 'rgba(248,244,238,0.88)' }}>
                       <Sunrise size={15} color="#e8c594" style={{ flex: 'none' }} />
                       <span>
-                        Sunrise {payload.kashiToday.sunrise}
-                        {payload.kashiToday.bestBoatTime ? ` — best boat time ${payload.kashiToday.bestBoatTime}` : ''}
+                        {t.sunrise} {payload.kashiToday.sunrise}
+                        {payload.kashiToday.bestBoatTime ? ` — ${t.bestBoatTime} ${payload.kashiToday.bestBoatTime}` : ''}
                       </span>
                     </div>
                   )}
@@ -1530,7 +1617,7 @@ const TvDisplayPage: React.FC = () => {
                   }}
                 >
                   <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#e8c594' }}>
-                    Kashi Today
+                    {t.kashiToday}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                     {renderKashiWeatherIcon(payload.kashiToday.icon, 15)}
@@ -1544,7 +1631,7 @@ const TvDisplayPage: React.FC = () => {
                       <span style={{ color: 'rgba(232,197,148,0.45)' }}>·</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <Flame size={13} color="#f0a46b" />
-                        Aarti ~{payload.kashiToday.aartiStart}
+                        {t.aartiShort} ~{payload.kashiToday.aartiStart}
                       </span>
                     </>
                   )}
@@ -1553,8 +1640,8 @@ const TvDisplayPage: React.FC = () => {
                       <span style={{ color: 'rgba(232,197,148,0.45)' }}>·</span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <Sunrise size={13} color="#e8c594" />
-                        Sunrise {payload.kashiToday.sunrise}
-                        {payload.kashiToday.bestBoatTime ? ` (boat ${payload.kashiToday.bestBoatTime})` : ''}
+                        {t.sunrise} {payload.kashiToday.sunrise}
+                        {payload.kashiToday.bestBoatTime ? ` (${t.boatShort} ${payload.kashiToday.bestBoatTime})` : ''}
                       </span>
                     </>
                   )}
@@ -1574,16 +1661,16 @@ const TvDisplayPage: React.FC = () => {
                       }}
                     >
                       <CloudFog size={12} color="#fcd34d" />
-                      Fog advisory
+                      {t.fogAdvisory}
                     </span>
                   )}
                 </div>
               )}
 
               {/* Checkout Checklist */}
-              {mode === 'checkout' && (payload.screen?.checkoutSteps || []).length > 0 && (
+              {mode === 'checkout' && checkoutStepsList.length > 0 && (
                 <div className="tv-glass" style={{ marginTop: 22, padding: '18px 24px', borderRadius: 24, display: 'grid', gap: 10, maxWidth: 620 }}>
-                  {payload.screen.checkoutSteps.slice(0, 5).map((step, i) => (
+                  {checkoutStepsList.slice(0, 5).map((step, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 19, fontWeight: 500, color: '#f6f2ec' }}>
                       <span style={{ width: 32, height: 32, borderRadius: 11, background: 'linear-gradient(145deg, rgba(232,197,148,0.24), rgba(233,114,84,0.12))', border: '1px solid rgba(232,197,148,0.48)', color: '#f3d7ad', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 15, flex: 'none' }}>
                         {i + 1}
@@ -1603,7 +1690,7 @@ const TvDisplayPage: React.FC = () => {
                   <span style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,251,245,0.94)', display: 'grid', placeItems: 'center', color: '#1c1826' }}>
                     {mode === 'checkout' ? <Clock size={15} /> : <Wifi size={15} />}
                   </span>
-                  {mode === 'checkout' ? 'Checkout' : 'Join the Wi-Fi'}
+                  {mode === 'checkout' ? t.checkout : t.joinWifi}
                 </h4>
 
                 {mode === 'checkout' && (
@@ -1626,18 +1713,18 @@ const TvDisplayPage: React.FC = () => {
                     {payload.screen?.wifiPassword && (
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 14.5, fontWeight: 600, color: '#f4efe8', background: 'rgba(255,247,235,0.09)', border: '1px solid rgba(255,247,235,0.15)', padding: '6px 13px', borderRadius: 11 }}>
                         <Lock size={14} color="#e8c594" />
-                        <span>Password: {payload.screen.wifiPassword}</span>
+                        <span>{t.password}: {payload.screen.wifiPassword}</span>
                       </div>
                     )}
                     <div style={{ fontSize: 12.5, color: 'rgba(243,237,229,0.66)', marginTop: 9 }}>
-                      Point your phone camera at the code
+                      {t.scanWifiHint}
                     </div>
                   </>
                 )}
 
                 {mode === 'checkout' && (
                   <div style={{ fontSize: 13.5, color: 'rgba(243,237,229,0.8)', marginTop: 12, fontWeight: 600 }}>
-                    {qrDataUrl ? `Scan to message ${payload.property?.hostFirstName || 'your host'} on WhatsApp` : 'Safe travels!'}
+                    {qrDataUrl ? t.scanWhatsapp.replace('{host}', payload.property?.hostFirstName || t.yourHost) : t.safeTravels}
                   </div>
                 )}
               </aside>
@@ -1649,7 +1736,7 @@ const TvDisplayPage: React.FC = () => {
                 {/* Amenities */}
                 <div className="tv-glass" style={{ borderRadius: 22, padding: '15px 20px', minWidth: 0 }}>
                   <h4 style={{ margin: '0 0 11px', fontSize: 12, color: '#e8c594', fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Sparkles size={14} /> Amenities
+                    <Sparkles size={14} /> {t.amenities}
                   </h4>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
                     {(payload.screen?.amenities || []).slice(0, 6).map((a, i) => (
@@ -1664,7 +1751,7 @@ const TvDisplayPage: React.FC = () => {
                 {/* House Rules */}
                 <div className="tv-glass" style={{ borderRadius: 22, padding: '15px 20px', minWidth: 0 }}>
                   <h4 style={{ margin: '0 0 11px', fontSize: 12, color: '#e8c594', fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <ShieldCheck size={14} /> House Rules
+                    <ShieldCheck size={14} /> {t.houseRules}
                   </h4>
                   <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                     {rulesList.map((r, i) => (
@@ -1679,7 +1766,7 @@ const TvDisplayPage: React.FC = () => {
                 {/* Host */}
                 <div className="tv-glass" style={{ borderRadius: 22, padding: '15px 20px', minWidth: 0 }}>
                   <h4 style={{ margin: '0 0 11px', fontSize: 12, color: '#e8c594', fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <MessageCircle size={14} /> Your Host
+                    <MessageCircle size={14} /> {t.yourHost}
                   </h4>
                   <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
                     <span className="tv-serif" style={{ flex: 'none', width: 44, height: 44, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 20, color: '#17131d', background: 'linear-gradient(145deg, #f3d9b1, #f2a66d)', boxShadow: '0 0 0 2.5px rgba(255,247,235,0.16)' }}>
@@ -1691,12 +1778,12 @@ const TvDisplayPage: React.FC = () => {
                       </b>
                       {payload.property?.whatsapp && (
                         <span style={{ display: 'block', fontSize: 13, color: '#e8c594', fontWeight: 600, marginTop: 2 }}>
-                          WhatsApp {payload.property.whatsapp}
+                          {t.whatsapp} {payload.property.whatsapp}
                         </span>
                       )}
-                      {payload.screen?.contactNote && (
+                      {contactNoteText && (
                         <p style={{ color: 'rgba(243,237,229,0.74)', fontSize: 13.5, lineHeight: 1.4, margin: '5px 0 0', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                          {payload.screen.contactNote}
+                          {contactNoteText}
                         </p>
                       )}
                     </div>

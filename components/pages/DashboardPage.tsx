@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import Dashboard from '../dashboard/Dashboard';
 import VaranasiEventsCard from '../dashboard/VaranasiEventsCard';
 import {
@@ -13,12 +13,16 @@ import {
   Sunset,
   Moon,
   ArrowDown,
+  CheckCircle2,
+  XCircle,
+  ChevronDown,
 } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
 import { useVaranasiEvents } from '../../hooks/useVaranasiEvents';
 import { parseYmd } from '../../lib/dateUtils';
 import { Booking, BookingStatus, Room, HousekeepingTask } from '../../types';
 import { KPI_TARGETS } from '../../constants/kpiTargets';
+import { syncRoomIcal, syncAllRoomsIcal } from '../../services/api';
 
 const extractFirstName = (rawName?: string, rawEmail?: string): string => {
   const candidate = (rawName && rawName !== 'Mock User' ? rawName : rawEmail || '').trim();
@@ -47,6 +51,17 @@ const formatAge = (date: Date | null | undefined, nowMs: number): { label: strin
   return { label: `Updated ${Math.floor(minutes / 60)}h ago`, minutes };
 };
 
+const formatRelativeCompact = (ms: number | null, nowMs: number): string => {
+  if (ms === null || Number.isNaN(ms)) return 'never';
+  const diffMin = Math.max(0, Math.floor((nowMs - ms) / 60_000));
+  if (diffMin < 1) return 'just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `${diffDays}d ago`;
+};
+
 export default function DashboardPage({ dashboardProps }: { dashboardProps: any }) {
   const { theme } = useTheme();
   const night = theme === 'night';
@@ -60,6 +75,31 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
     const id = setInterval(() => setNowMs(Date.now()), 15_000);
     return () => clearInterval(id);
   }, []);
+
+  // OTA sync popover state & one-tap sync handlers
+  const [otaOpen, setOtaOpen] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [syncingRoom, setSyncingRoom] = useState<string | null>(null);
+  const [otaActionError, setOtaActionError] = useState<string | null>(null);
+  const otaContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!otaOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (otaContainerRef.current && !otaContainerRef.current.contains(e.target as Node)) {
+        setOtaOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOtaOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [otaOpen]);
 
   const {
     currentUser,
@@ -117,26 +157,94 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
     };
   }, [currentUser, bookings, rooms, housekeepingTasks, today]);
 
-  // OTA iCal sync freshness across rooms
+  // Truthful OTA iCal sync status across connected rooms (based on OLDEST connected room + failures)
   const otaSyncInfo = useMemo(() => {
-    const syncedRooms = (rooms as Room[])
-      .filter((r) => Boolean(r.lastSyncTime))
-      .map((r) => ({
-        number: r.number,
-        ms: new Date(r.lastSyncTime as string).getTime(),
-      }))
-      .filter((r) => !Number.isNaN(r.ms));
+    const roomList = rooms as Room[];
+    const hasExplicitFlag = roomList.some((r) => typeof r.hasIcal === 'boolean');
+    const connected = roomList.filter((r) =>
+      hasExplicitFlag
+        ? r.hasIcal === true
+        : Boolean(r.lastSyncTime || r.lastSyncAttemptAt || r.lastSyncStatus)
+    );
 
-    if (syncedRooms.length === 0) return null;
-    const latestMs = Math.max(...syncedRooms.map((r) => r.ms));
-    const diffMin = Math.max(0, Math.floor((nowMs - latestMs) / 60_000));
-    const label =
-      diffMin < 1 ? 'OTA synced just now' : diffMin < 60 ? `OTA synced ${diffMin}m ago` : `OTA synced ${Math.floor(diffMin / 60)}h ago`;
-    const tooltip = syncedRooms
-      .map((r) => `Room ${r.number}: ${new Date(r.ms).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`)
-      .join('\n');
-    return { label, tooltip, stale: diffMin >= 60 };
+    if (connected.length === 0) return null;
+
+    const staleMs = KPI_TARGETS.OTA_STALE_HOURS * 3600_000;
+
+    const items = connected.map((r) => {
+      const parsedOk = r.lastSyncTime ? new Date(r.lastSyncTime).getTime() : NaN;
+      const lastOkMs = Number.isNaN(parsedOk) ? null : parsedOk;
+      const parsedAttempt = r.lastSyncAttemptAt ? new Date(r.lastSyncAttemptAt).getTime() : NaN;
+      const lastAttemptMs = Number.isNaN(parsedAttempt) ? null : parsedAttempt;
+      const isFailed = String(r.lastSyncStatus || '').toUpperCase() === 'FAILED';
+      const isStale = !isFailed && (lastOkMs === null || nowMs - lastOkMs >= staleMs);
+      const status: 'OK' | 'STALE' | 'FAILED' = isFailed ? 'FAILED' : isStale ? 'STALE' : 'OK';
+
+      return {
+        number: r.number,
+        status,
+        lastOkMs,
+        lastAttemptMs,
+        ageLabel: formatRelativeCompact(lastOkMs, nowMs),
+        error: r.lastSyncError || null,
+        conflictsSkipped: r.lastSyncConflictsSkipped ?? 0,
+      };
+    });
+
+    // Sort: FAILED first, then STALE, then OK, then by room number
+    const rank = { FAILED: 0, STALE: 1, OK: 2 };
+    items.sort((a, b) => rank[a.status] - rank[b.status] || a.number.localeCompare(b.number, undefined, { numeric: true }));
+
+    const failedCount = items.filter((i) => i.status === 'FAILED').length;
+    const staleCount = items.filter((i) => i.status === 'STALE').length;
+    const hasNeverSynced = items.some((i) => i.lastOkMs === null);
+    const oldestMs = hasNeverSynced
+      ? null
+      : Math.min(...items.map((i) => i.lastOkMs as number));
+
+    const oldestPart = hasNeverSynced
+      ? 'never synced'
+      : `oldest ${formatRelativeCompact(oldestMs, nowMs)}`;
+
+    const parts = ['OTA', oldestPart];
+    if (failedCount > 0) {
+      parts.push(`${failedCount} failed`);
+    }
+
+    return {
+      label: parts.join(' · '),
+      items,
+      failedCount,
+      staleCount,
+      tone: failedCount > 0 ? ('failed' as const) : staleCount > 0 ? ('stale' as const) : ('ok' as const),
+    };
   }, [rooms, nowMs]);
+
+  const handleSyncSingleRoom = async (roomNumber: string) => {
+    setOtaActionError(null);
+    setSyncingRoom(roomNumber);
+    try {
+      await syncRoomIcal(roomNumber);
+      await onRefresh?.();
+    } catch (err: any) {
+      setOtaActionError(err?.message || `Failed to sync Room ${roomNumber}`);
+    } finally {
+      setSyncingRoom(null);
+    }
+  };
+
+  const handleSyncAllRooms = async () => {
+    setOtaActionError(null);
+    setSyncingAll(true);
+    try {
+      await syncAllRoomsIcal();
+      await onRefresh?.();
+    } catch (err: any) {
+      setOtaActionError(err?.message || 'Failed to sync all rooms');
+    } finally {
+      setSyncingAll(false);
+    }
+  };
 
   const freshness = formatAge(lastFetchedAt, nowMs);
   const isOffline = Boolean(error);
@@ -166,20 +274,22 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
     <div className="flex flex-col gap-6" style={{ fontFamily: '"Inter", sans-serif' }}>
       {/* Luxury Operations Command Header */}
       <header
-        className={`relative overflow-hidden rounded-2xl border backdrop-blur-2xl transition-all duration-300 ${
+        className={`relative overflow-visible rounded-2xl border backdrop-blur-2xl transition-all duration-300 z-20 ${
           night
             ? 'bg-slate-900/80 border-[#D4AF37]/25 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.45)]'
             : 'bg-white/85 border-[#D4AF37]/30 shadow-[0_8px_30px_-10px_rgba(15,23,42,0.07)]'
         }`}
       >
-        <div
-          className="h-[2px] w-full"
-          style={{ background: 'linear-gradient(90deg, transparent, #D4AF37 30%, #B5952F 70%, transparent)' }}
-        />
-        <div
-          className="pointer-events-none absolute -top-12 -right-12 w-48 h-48 rounded-full blur-3xl opacity-15"
-          style={{ background: 'radial-gradient(circle, #D4AF37, transparent 70%)' }}
-        />
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+          <div
+            className="h-[2px] w-full"
+            style={{ background: 'linear-gradient(90deg, transparent, #D4AF37 30%, #B5952F 70%, transparent)' }}
+          />
+          <div
+            className="absolute -top-12 -right-12 w-48 h-48 rounded-full blur-3xl opacity-15"
+            style={{ background: 'radial-gradient(circle, #D4AF37, transparent 70%)' }}
+          />
+        </div>
         <div className="relative z-10 px-5 py-4 md:px-6 md:py-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1">
@@ -251,23 +361,175 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
               )}
             </div>
 
-            {/* OTA Sync Age Pill */}
+            {/* Truthful OTA Sync Pill + Interactive Per-Room Popover */}
             {otaSyncInfo && (
-              <span
-                title={otaSyncInfo.tooltip}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium ${
-                  otaSyncInfo.stale
-                    ? night
-                      ? 'bg-amber-950/50 border-amber-500/30 text-amber-300'
-                      : 'bg-amber-50 border-amber-200 text-amber-800'
-                    : night
-                    ? 'bg-slate-800/80 border-slate-700 text-slate-300'
-                    : 'bg-[#FAFAFA] border-slate-200/90 text-slate-600'
-                }`}
-              >
-                <Calendar size={12} style={{ color: '#B5952F' }} />
-                {otaSyncInfo.label}
-              </span>
+              <div ref={otaContainerRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtaActionError(null);
+                    setOtaOpen((prev) => !prev);
+                  }}
+                  aria-expanded={otaOpen}
+                  aria-haspopup="dialog"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/60 ${
+                    otaSyncInfo.tone === 'failed'
+                      ? night
+                        ? 'bg-rose-950/60 border-rose-500/45 text-rose-200 hover:bg-rose-950/80'
+                        : 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100/80'
+                      : otaSyncInfo.tone === 'stale'
+                      ? night
+                        ? 'bg-amber-950/55 border-amber-500/35 text-amber-200 hover:bg-amber-950/80'
+                        : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100/80'
+                      : night
+                      ? 'bg-slate-800/80 border-slate-700 text-slate-200 hover:border-[#D4AF37]/50'
+                      : 'bg-[#FAFAFA] border-slate-200/90 text-slate-700 hover:border-[#D4AF37]/60'
+                  }`}
+                >
+                  {otaSyncInfo.tone === 'failed' ? (
+                    <XCircle size={13} className="shrink-0 text-rose-500" />
+                  ) : otaSyncInfo.tone === 'stale' ? (
+                    <AlertTriangle size={13} className="shrink-0 text-amber-500" />
+                  ) : (
+                    <Calendar size={12} style={{ color: '#B5952F' }} className="shrink-0" />
+                  )}
+                  <span>{otaSyncInfo.label}</span>
+                  <ChevronDown size={12} className={`shrink-0 transition-transform ${otaOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {otaOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="OTA calendar sync status"
+                    className={`absolute right-0 mt-2 w-[340px] sm:w-[380px] rounded-2xl border shadow-2xl z-50 overflow-hidden ${
+                      night
+                        ? 'bg-slate-900 border-slate-700/90 text-slate-100'
+                        : 'bg-white border-slate-200 text-slate-900'
+                    }`}
+                  >
+                    <div
+                      className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${
+                        night ? 'border-slate-800 bg-slate-950/60' : 'border-slate-100 bg-slate-50/80'
+                      }`}
+                    >
+                      <div>
+                        <div className="text-xs font-semibold tracking-tight">OTA Calendar Sync</div>
+                        <div className={`text-[11px] ${night ? 'text-slate-400' : 'text-slate-500'}`}>
+                          {otaSyncInfo.items.length} connected {otaSyncInfo.items.length === 1 ? 'room' : 'rooms'} · stale after {KPI_TARGETS.OTA_STALE_HOURS}h
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSyncAllRooms}
+                        disabled={syncingAll || syncingRoom !== null}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-50 ${
+                          night
+                            ? 'bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#F3D778] hover:bg-[#D4AF37]/30'
+                            : 'bg-[#0f172a] text-white hover:bg-slate-800'
+                        }`}
+                      >
+                        <RefreshCw size={12} className={syncingAll ? 'animate-spin' : ''} />
+                        <span>{syncingAll ? 'Syncing...' : 'Sync all'}</span>
+                      </button>
+                    </div>
+
+                    {otaActionError && (
+                      <div
+                        className={`px-4 py-2 text-xs border-b flex items-center gap-2 ${
+                          night
+                            ? 'bg-rose-950/60 border-rose-500/30 text-rose-200'
+                            : 'bg-rose-50 border-rose-200 text-rose-700'
+                        }`}
+                      >
+                        <XCircle size={13} className="shrink-0" />
+                        <span className="truncate">{otaActionError}</span>
+                      </div>
+                    )}
+
+                    <ul className={`divide-y max-h-80 overflow-y-auto ${night ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                      {otaSyncInfo.items.map((item) => {
+                        const isRowSyncing = syncingAll || syncingRoom === item.number;
+                        return (
+                          <li key={item.number} className="px-4 py-3 flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-semibold">Room {item.number}</span>
+                                {item.status === 'OK' && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                                      night ? 'bg-emerald-950/70 text-emerald-300' : 'bg-emerald-50 text-emerald-700'
+                                    }`}
+                                  >
+                                    <CheckCircle2 size={10} /> OK
+                                  </span>
+                                )}
+                                {item.status === 'STALE' && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                                      night ? 'bg-amber-950/70 text-amber-300' : 'bg-amber-50 text-amber-800'
+                                    }`}
+                                  >
+                                    <AlertTriangle size={10} /> Stale
+                                  </span>
+                                )}
+                                {item.status === 'FAILED' && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                                      night ? 'bg-rose-950/70 text-rose-300' : 'bg-rose-50 text-rose-700'
+                                    }`}
+                                  >
+                                    <XCircle size={10} /> Failed
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className={`text-[11px] mt-0.5 ${night ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {item.lastOkMs !== null
+                                  ? `Last OK: ${item.ageLabel} (${new Date(item.lastOkMs).toLocaleString('en-IN', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })})`
+                                  : 'Never synced successfully'}
+                              </div>
+
+                              {item.conflictsSkipped > 0 && (
+                                <div className={`text-[11px] mt-0.5 font-medium ${night ? 'text-amber-300' : 'text-amber-700'}`}>
+                                  {item.conflictsSkipped} {item.conflictsSkipped === 1 ? 'conflict' : 'conflicts'} skipped
+                                </div>
+                              )}
+
+                              {item.status === 'FAILED' && item.error && (
+                                <div
+                                  className={`text-[11px] mt-1 line-clamp-2 ${night ? 'text-rose-300' : 'text-rose-600'}`}
+                                  title={item.error}
+                                >
+                                  {item.error}
+                                </div>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSyncSingleRoom(item.number)}
+                              disabled={isRowSyncing}
+                              className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition disabled:opacity-50 ${
+                                night
+                                  ? 'border-slate-700 bg-slate-800 text-slate-200 hover:border-[#D4AF37]/60'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
+                              }`}
+                            >
+                              <RefreshCw size={11} className={isRowSyncing ? 'animate-spin' : ''} />
+                              <span>Sync now</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Brushed-Gold Demand Radar Header Chip */}

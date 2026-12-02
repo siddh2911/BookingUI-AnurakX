@@ -1325,7 +1325,8 @@ export default function App() {
       fullName: guestName, emailId: guestEmail, mobileNumber: guestPhone, hotelId: hotelId ?? DEFAULT_HOTEL_ID, checkInDate: checkIn, checkOutDate: checkOut,
       roomNo: room?.number || '', nightlyRate: roomRate, bookingSources: formattedSources, advanceAmount: safeAdvance,
       paymentMethod: paymentMethod, internalNotes: notes, totalAmount: bookingTotal, additionalCharges,
-      mealPlan, bookingPackage
+      mealPlan, bookingPackage,
+      preferredLanguage: (newBookingData as any).preferredLanguage || 'en',
     };
 
     setIsSavingBooking(true);

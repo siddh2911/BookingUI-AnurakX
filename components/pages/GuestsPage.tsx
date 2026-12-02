@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { GUEST_LANGUAGE_OPTIONS } from '../../translations';
 import {
   Search,
   Crown,
@@ -378,14 +379,18 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest }: Gu
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">Preferred Language</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. en, hi, fr"
-                        value={editLang}
+                      <label className="block text-xs font-semibold text-slate-600 mb-1">Preferred Language (TV &amp; Messages)</label>
+                      <select
+                        value={editLang || 'en'}
                         onChange={(e) => setEditLang(e.target.value)}
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm"
-                      />
+                      >
+                        {GUEST_LANGUAGE_OPTIONS.map((opt) => (
+                          <option key={opt.code} value={opt.code}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
                     <div>

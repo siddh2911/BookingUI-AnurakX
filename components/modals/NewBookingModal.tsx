@@ -9,6 +9,7 @@ import CustomSelect, { SelectOption } from '../ui/CustomSelect';
 import PlatformIcon from '../common/PlatformIcon';
 import DatePicker from '../ui/DatePicker';
 import { DEFAULT_HOTEL_ID } from '../../constants/api';
+import { GUEST_LANGUAGE_OPTIONS } from '../../translations';
 
 
 
@@ -82,6 +83,7 @@ const NewBookingModal: React.FC<NewBookingModalProps> = ({
                      ...prev,
                      guestName: prev.guestName?.trim() ? prev.guestName : (res.fullName || ''),
                      guestEmail: prev.guestEmail?.trim() ? prev.guestEmail : (res.email || ''),
+                     preferredLanguage: prev.preferredLanguage || res.preferredLanguage || 'en',
                   }));
                } else {
                   setReturningGuest(null);
@@ -395,6 +397,22 @@ const NewBookingModal: React.FC<NewBookingModalProps> = ({
                            <div className={floatingGroup}>
                               <label className={elegantLabel}>Email Address</label>
                               <input name="guestEmail" type="email" className={elegantInput} placeholder="email@example.com" value={newBookingData.guestEmail} onChange={(e) => setNewBookingData({ ...newBookingData, guestEmail: e.target.value })} disabled={readOnly} />
+                           </div>
+                           <div className={floatingGroup}>
+                              <label className={elegantLabel}>Preferred Language (TV &amp; Messages)</label>
+                              <select
+                                 name="preferredLanguage"
+                                 className={elegantInput}
+                                 value={newBookingData.preferredLanguage || 'en'}
+                                 onChange={(e) => setNewBookingData({ ...newBookingData, preferredLanguage: e.target.value })}
+                                 disabled={readOnly}
+                              >
+                                 {GUEST_LANGUAGE_OPTIONS.map((opt) => (
+                                    <option key={opt.code} value={opt.code}>
+                                       {opt.label}
+                                    </option>
+                                 ))}
+                              </select>
                            </div>
                         </div>
                      </div>

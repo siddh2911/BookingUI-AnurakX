@@ -54,7 +54,12 @@ export const getAllRooms = async (signal?: AbortSignal): Promise<Room[]> => {
       pricePerNight: Number(room.pricePerNight) || 3500,
       status: mapRoomStatus(room.status),
       cleanStatus: room.cleanStatus || 'CLEAN',
+      hasIcal: typeof room.hasIcal === 'boolean' ? room.hasIcal : undefined,
       lastSyncTime: room.lastSyncTime || null,
+      lastSyncAttemptAt: room.lastSyncAttemptAt || null,
+      lastSyncStatus: room.lastSyncStatus || null,
+      lastSyncError: room.lastSyncError || null,
+      lastSyncConflictsSkipped: typeof room.lastSyncConflictsSkipped === 'number' ? room.lastSyncConflictsSkipped : 0,
       amenities: Array.isArray(room.amenities) && room.amenities.length > 0
         ? room.amenities
         : mapRoomType(room.type) === RoomType.SUITE
@@ -62,6 +67,38 @@ export const getAllRooms = async (signal?: AbortSignal): Promise<Room[]> => {
           : ['WiFi', 'TV'],
     };
   });
+};
+
+export const syncRoomIcal = async (roomNumber: string): Promise<void> => {
+  const response = await fetch(`${API_BASE_URL}/rooms/${encodeURIComponent(roomNumber)}/sync`, {
+    method: 'POST',
+    headers: csrfHeaders(),
+    redirect: 'manual',
+    credentials: 'include',
+  });
+  if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 302 || response.status === 401 || response.status === 403) {
+    throw new Error('AUTH_EXPIRED');
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(text || `Failed to sync room ${roomNumber}`);
+  }
+};
+
+export const syncAllRoomsIcal = async (): Promise<void> => {
+  const response = await fetch(`${API_BASE_URL}/sync-all`, {
+    method: 'POST',
+    headers: csrfHeaders(),
+    redirect: 'manual',
+    credentials: 'include',
+  });
+  if (response.type === 'opaqueredirect' || response.status === 0 || response.status === 302 || response.status === 401 || response.status === 403) {
+    throw new Error('AUTH_EXPIRED');
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(text || 'Failed to sync all rooms');
+  }
 };
 
 export const getAvailableRooms = async (
