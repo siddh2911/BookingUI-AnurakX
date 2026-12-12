@@ -1237,7 +1237,7 @@ export default function App() {
         hotelId: fetchedBookingData.hotelId ?? fetchedBookingData.hotel?.id ?? DEFAULT_HOTEL_ID,
         checkIn: fetchedBookingData.checkInDate ? normalizeDateString(fetchedBookingData.checkInDate) : '',
         checkOut: fetchedBookingData.checkOutDate ? normalizeDateString(fetchedBookingData.checkOutDate) : '',
-        roomId: rooms.find(r => r.number === fetchedBookingData.roomNo)?.id || -1,
+        roomId: rooms.find(r => String(r.number).trim() === String(fetchedBookingData.roomNo || '').trim())?.id ?? booking.roomId ?? -1,
         roomRate: fetchedBookingData.nightlyRate || 0,
         advance: fetchedBookingData.advanceAmount || 0,
         source: fetchedBookingData.bookingSource as BookingSource || BookingSource.DIRECT,
@@ -1323,10 +1323,17 @@ export default function App() {
     const rawAdvance = Number(advance) || 0;
     const safeAdvance = Math.min(Math.max(0, rawAdvance), bookingTotal > 0 ? bookingTotal : Math.max(0, rawAdvance));
 
+    const cleanedPhone = String(guestPhone || '').replace(/[\s-]/g, '');
+    const effectiveNightlyRate = Number(roomRate) > 0
+      ? Number(roomRate)
+      : (bookingNights > 0 && bookingTotal > 0 ? Number((bookingTotal / bookingNights).toFixed(2)) : 1);
+
     const bookingPayload = {
-      fullName: guestName, emailId: guestEmail, mobileNumber: guestPhone, hotelId: hotelId ?? DEFAULT_HOTEL_ID, checkInDate: checkIn, checkOutDate: checkOut,
-      roomNo: room?.number || '', nightlyRate: roomRate, bookingSources: formattedSources, advanceAmount: safeAdvance,
-      paymentMethod: paymentMethod, internalNotes: notes, totalAmount: bookingTotal, additionalCharges,
+      fullName: guestName, emailId: guestEmail, mobileNumber: cleanedPhone, hotelId: hotelId ?? DEFAULT_HOTEL_ID, checkInDate: checkIn, checkOutDate: checkOut,
+      roomNo: room?.number || '', nightlyRate: effectiveNightlyRate,
+      bookingSource: formattedSources?.[0]?.source || newBookingData.source || 'Direct Website',
+      bookingSources: formattedSources, advanceAmount: safeAdvance,
+      paymentMethod: paymentMethod || PaymentMethod.CASH, internalNotes: notes, totalAmount: bookingTotal, additionalCharges,
       mealPlan, bookingPackage,
       preferredLanguage: (newBookingData as any).preferredLanguage || 'en',
     };
