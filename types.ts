@@ -98,7 +98,7 @@ export interface Room {
   type: RoomType;
   pricePerNight: number;
   status: RoomStatus;
-  cleanStatus?: 'CLEAN' | 'DIRTY' | 'INSPECTED' | 'MAINTENANCE';
+  cleanStatus?: 'CLEAN' | 'DIRTY' | 'CLEANING' | 'INSPECTED' | 'MAINTENANCE';
   hasIcal?: boolean;
   lastSyncTime?: string | null;
   lastSyncAttemptAt?: string | null;

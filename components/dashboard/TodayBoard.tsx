@@ -170,7 +170,8 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     if (task) {
       return task.status === 'Dirty' || task.status === 'Cleaning in Progress';
     }
-    return String(room.cleanStatus || '').toUpperCase() === 'DIRTY';
+    const st = String(room.cleanStatus || '').toUpperCase();
+    return st === 'DIRTY' || st === 'CLEANING';
   };
 
   const getPendingBalance = (b: Booking): number => {

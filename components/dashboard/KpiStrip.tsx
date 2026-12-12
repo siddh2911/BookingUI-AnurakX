@@ -79,8 +79,8 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
     const occupancyPct = rooms.length > 0 ? Math.min(100, Math.round((inHouseCount / totalRooms) * 100)) : 0;
 
     const dirtyRooms = rooms.filter((r) => {
-      if (r.cleanStatus) return r.cleanStatus === 'DIRTY';
-      return housekeepingTasks.some((t) => t.roomId === r.id && t.status === 'Dirty');
+      if (r.cleanStatus) return r.cleanStatus === 'DIRTY' || r.cleanStatus === 'CLEANING';
+      return housekeepingTasks.some((t) => t.roomId === r.id && (t.status === 'Dirty' || t.status === 'Cleaning in Progress'));
     }).length;
 
     const sevenDaysAhead = formatYmd(addDays(parseYmd(today), 7));

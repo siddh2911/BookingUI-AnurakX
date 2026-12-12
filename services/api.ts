@@ -209,7 +209,7 @@ export const getRoomDetails = async (id: number): Promise<Room> => {
   };
 };
 
-export const updateRoomCleanStatus = async (roomNumber: string, status: 'CLEAN' | 'DIRTY' | 'INSPECTED' | 'MAINTENANCE'): Promise<void> => {
+export const updateRoomCleanStatus = async (roomNumber: string, status: 'CLEAN' | 'DIRTY' | 'CLEANING' | 'INSPECTED' | 'MAINTENANCE'): Promise<void> => {
   const url = `${API_BASE_URL}/rooms/${encodeURIComponent(roomNumber)}/clean-status?status=${encodeURIComponent(status)}`;
 
   console.log(`Updating room ${roomNumber} clean status to ${status}...`);

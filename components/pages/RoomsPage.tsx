@@ -116,25 +116,34 @@ export default function RoomsPage({
                         rooms={rooms}
                         tasks={housekeepingTasks}
                         bookings={bookings}
-                        onUpdateTask={(updatedTask) => {
+                        onUpdateTask={async (updatedTask) => {
+                            const prevTasks = housekeepingTasks;
+                            const prevRooms = rooms;
+
+                            const cStatus: Room['cleanStatus'] =
+                                updatedTask.status === 'Clean' ? 'CLEAN' :
+                                updatedTask.status === 'Dirty' ? 'DIRTY' :
+                                updatedTask.status === 'Cleaning in Progress' ? 'CLEANING' :
+                                updatedTask.status === 'Inspected' ? 'INSPECTED' : 'CLEAN';
+
                             setHousekeepingTasks((prev: any) => {
                                 const existing = prev.find((t: any) => t.id === updatedTask.id);
                                 if (existing) return prev.map((t: any) => t.id === updatedTask.id ? updatedTask : t);
                                 return [...prev, updatedTask];
                             });
-                            
-                            // Immediately update room cleanStatus locally for UI responsiveness
-                            const cStatus = updatedTask.status === 'Clean' ? 'CLEAN' : 
-                                           updatedTask.status === 'Dirty' ? 'DIRTY' : 
-                                           updatedTask.status === 'Inspected' ? 'INSPECTED' : 'CLEAN';
-                            
-                            setRooms((prev: Room[]) => prev.map(r => r.id === updatedTask.roomId ? { ...r, cleanStatus: cStatus as any } : r));
+                            setRooms((prev: Room[]) => prev.map(r => r.id === updatedTask.roomId ? { ...r, cleanStatus: cStatus } : r));
 
                             const roomNum = rooms.find(r => r.id === updatedTask.roomId)?.number;
                             if (roomNum) {
-                                import('../../services/api').then(api => {
-                                    api.updateRoomCleanStatus(roomNum, cStatus as any).catch(console.error);
-                                });
+                                try {
+                                    const api = await import('../../services/api');
+                                    await api.updateRoomCleanStatus(roomNum, cStatus as any);
+                                } catch (err: any) {
+                                    // Roll back optimistic state on save failure
+                                    setHousekeepingTasks(prevTasks);
+                                    setRooms(prevRooms);
+                                    alert(err?.message || `Failed to update clean status for Room ${roomNum}.`);
+                                }
                             }
                         }}
                     />

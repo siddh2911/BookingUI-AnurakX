@@ -43,7 +43,11 @@ export default function HousekeepingGrid({ rooms, tasks, bookings, onUpdateTask 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {rooms.map(room => {
                 const task = getTaskForRoom(room.id);
-                const status = task?.status || 'Clean'; // Fallback to Clean if no active task
+                const statusFromRoom: HousekeepingStatus =
+                    room.cleanStatus === 'DIRTY' ? 'Dirty' :
+                    room.cleanStatus === 'CLEANING' ? 'Cleaning in Progress' :
+                    room.cleanStatus === 'INSPECTED' ? 'Inspected' : 'Clean';
+                const status: HousekeepingStatus = task?.status || statusFromRoom;
                 const config = statusConfig[status];
                 const Icon = config.icon;
 
