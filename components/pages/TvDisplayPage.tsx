@@ -9,6 +9,7 @@ interface TvBooking {
   id: string;
   guestFirstName: string;
   guestLanguage?: string;
+  status?: string;
   checkIn: string;  // yyyy-MM-dd
   checkout: string; // yyyy-MM-dd
 }
@@ -265,14 +266,18 @@ function selectScreen(payload: TvPayload, now: Date): { mode: ScreenMode; bookin
   const today = todayYmd(now, tz);
   const hm = nowHm(now, tz);
   const checkoutTime = payload.screen?.checkoutTime || '11:00';
-  const bookings = payload.bookings || [];
+  // Ignore cancelled, no-show, or already checked-out stays so incoming CONFIRMED guests appear immediately
+  const bookings = (payload.bookings || []).filter((b) => {
+    const st = String(b.status || 'CONFIRMED').trim().toUpperCase();
+    return st !== 'CANCELLED' && st !== 'CHECKED_OUT' && st !== 'NO_SHOW' && st !== 'NO SHOW';
+  });
 
-  // Checkout morning: booking ends today and it's before checkoutTime
+  // Checkout morning: previous guest still in room and it's before checkoutTime
   const departing = bookings.find(b => b.checkout === today);
   if (departing && hm < checkoutTime) {
     return { mode: 'checkout', booking: departing };
   }
-  // Active stay: checkIn <= today < checkout
+  // Active or arriving-today stay (CONFIRMED or CHECKED_IN): checkIn <= today < checkout
   const active = bookings.find(b => b.checkIn <= today && today < b.checkout);
   if (active) {
     return { mode: 'stay', booking: active };

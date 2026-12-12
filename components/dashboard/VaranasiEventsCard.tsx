@@ -9,6 +9,7 @@ import {
   Sparkles,
   IndianRupee,
   Check,
+  MapPin,
   X,
 } from 'lucide-react';
 import { Room } from '../../types';
@@ -131,6 +132,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   const surgeNewsCount = (data?.newsFeed || []).filter(
     (n) => n.demandSignal === 'HIGH_SURGE' || n.demandSignal === 'MODERATE_DEMAND'
   ).length;
+  const nearPropertyCount = (data?.newsFeed || []).filter((n: any) => Boolean(n.nearProperty)).length;
 
   return (
     <div
@@ -471,7 +473,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap gap-1.5">
-              {['ALL', 'SURGE', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Concerts & Social', 'Weather & Traffic', 'Pilgrimage Circuit', 'This & Next Month', 'Hindi Local'].map((pill) => (
+              {['ALL', 'NEAR_PROPERTY', 'SURGE', 'Near Badalalpur', 'TFC & Hastkala Sankul', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Concerts & Social', 'Weather & Traffic', 'Pilgrimage Circuit', 'Hindi Local'].map((pill) => (
                 <button
                   key={pill}
                   type="button"
@@ -482,12 +484,22 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
                     newsTopicFilter === pill
                       ? 'bg-slate-900 text-white border-slate-900'
-                      : night
-                        ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      : pill === 'NEAR_PROPERTY'
+                        ? night
+                          ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40 hover:bg-emerald-900/60'
+                          : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                        : night
+                          ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  {pill === 'ALL' ? `All (${data?.newsFeed?.length || 0})` : pill === 'SURGE' ? `Surge Signals (${surgeNewsCount})` : pill}
+                  {pill === 'ALL'
+                    ? `All (${data?.newsFeed?.length || 0})`
+                    : pill === 'NEAR_PROPERTY'
+                      ? `Near Badalalpur (${nearPropertyCount})`
+                      : pill === 'SURGE'
+                        ? `Surge Signals (${surgeNewsCount})`
+                        : pill}
                 </button>
               ))}
             </div>
@@ -510,8 +522,10 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
           <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
             {(() => {
               const q = newsSearch.trim().toLowerCase();
-              const filtered = (data?.newsFeed || []).filter((item) => {
-                if (newsTopicFilter === 'SURGE') {
+              const filtered = (data?.newsFeed || []).filter((item: any) => {
+                if (newsTopicFilter === 'NEAR_PROPERTY') {
+                  if (!item.nearProperty) return false;
+                } else if (newsTopicFilter === 'SURGE') {
                   if (item.demandSignal !== 'HIGH_SURGE' && item.demandSignal !== 'MODERATE_DEMAND') return false;
                 } else if (newsTopicFilter !== 'ALL' && item.topic !== newsTopicFilter) {
                   return false;
@@ -546,6 +560,11 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap mb-1">
+                            {(item as any).nearProperty && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                <MapPin size={10} /> Near Badalalpur
+                              </span>
+                            )}
                             {item.demandSignal === 'HIGH_SURGE' ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">
                                 <Flame size={10} /> Surge Signal (+{item.suggestedBoostPct}%)
