@@ -67,11 +67,13 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
       (b) => b.status === BookingStatus.CHECKED_OUT
     ).length;
 
-    const inHouseCount = bookings.filter((b) => {
+    const inHouseBookings = bookings.filter((b) => {
       if (!isActive(b.status) || b.status === BookingStatus.CHECKED_OUT) return false;
-      if (b.status === BookingStatus.CHECKED_IN) return true;
-      return b.checkInDate <= today && b.checkOutDate > today;
-    }).length;
+      if (b.status === BookingStatus.CHECKED_IN) return b.checkOutDate >= today;
+      // Mid-stay confirmed bookings (arrived before today, departing after today); today's un-checked-in arrivals stay in Arrivals
+      return b.checkInDate < today && b.checkOutDate > today;
+    });
+    const inHouseCount = new Set(inHouseBookings.map((b) => String(b.roomId))).size;
 
     const totalRooms = Math.max(1, rooms.length);
     const occupancyPct = rooms.length > 0 ? Math.min(100, Math.round((inHouseCount / totalRooms) * 100)) : 0;

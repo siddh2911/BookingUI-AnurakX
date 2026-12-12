@@ -356,8 +356,26 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {[
-              { heading: 'Happening This Week (Next 7 Days)', items: data?.thisWeekEvents || [] },
-              { heading: 'Happening Next Week (Days 7–14)', items: data?.nextWeekEvents || [] },
+              {
+                heading: 'Happening This Week (Next 7 Days)',
+                items: [...(data?.thisWeekEvents || [])].sort((a, b) => {
+                  const da = String(a.eventDate || '').slice(0, 10);
+                  const db = String(b.eventDate || '').slice(0, 10);
+                  const aIso = /^\d{4}-\d{2}-\d{2}$/.test(da) ? da : '9999-12-31';
+                  const bIso = /^\d{4}-\d{2}-\d{2}$/.test(db) ? db : '9999-12-31';
+                  return aIso.localeCompare(bIso);
+                }),
+              },
+              {
+                heading: 'Happening Next Week (Days 7–14)',
+                items: [...(data?.nextWeekEvents || [])].sort((a, b) => {
+                  const da = String(a.eventDate || '').slice(0, 10);
+                  const db = String(b.eventDate || '').slice(0, 10);
+                  const aIso = /^\d{4}-\d{2}-\d{2}$/.test(da) ? da : '9999-12-31';
+                  const bIso = /^\d{4}-\d{2}-\d{2}$/.test(db) ? db : '9999-12-31';
+                  return aIso.localeCompare(bIso);
+                }),
+              },
             ].map((col) => (
               <div
                 key={col.heading}

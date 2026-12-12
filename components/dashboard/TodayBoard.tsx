@@ -221,7 +221,8 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
         const eff = getEffectiveStatus(b);
         if (!isActive(eff) || eff === BookingStatus.CHECKED_OUT) return false;
         if (eff === BookingStatus.CHECKED_IN) return b.checkOutDate >= today;
-        return b.checkInDate <= today && b.checkOutDate > today;
+        // Mid-stay confirmed bookings (arrived before today, departing after today); today's arrivals stay in Arrivals until checked in
+        return b.checkInDate < today && b.checkOutDate > today;
       })
       .sort((a, b) => a.checkOutDate.localeCompare(b.checkOutDate));
 
