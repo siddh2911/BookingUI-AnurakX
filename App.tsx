@@ -509,6 +509,7 @@ export default function App() {
   const [isSavingBooking, setIsSavingBooking] = useState(false);
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
+  const [bookingDetailsInitialTab, setBookingDetailsInitialTab] = useState<'overview' | 'registration'>('overview');
 
   const isAdmin = isRoleVerified && currentUser.role === 'Administrator';
 
@@ -1556,7 +1557,12 @@ export default function App() {
     forecastPage, setForecastPage, handleDashboardFilter, handleEditBooking, handleOpenNewBooking, handleOpenDayDetails,
     today, isRevenueVisible, setIsRevenueVisible: handleToggleRevenue, handleSendReviewRequest,
     onUpdateStatus: updateBookingStatus,
-    onAddPayment: async (booking: Booking) => { setSelectedBooking(booking); await fetchBookingPayments(booking.id); setIsPaymentModalOpen(true); },
+    onOpenRegistration: (booking: Booking) => {
+      setBookingDetailsInitialTab('registration');
+      setSelectedBooking(booking);
+      void fetchBookingPayments(booking.id);
+    },
+    onAddPayment: async (booking: Booking) => { setBookingDetailsInitialTab('overview'); setSelectedBooking(booking); await fetchBookingPayments(booking.id); setIsPaymentModalOpen(true); },
     onMarkRoomClean: handleMarkRoomClean,
     isLoading: isBookingsLoading,
     error: bookingsError,
@@ -1593,7 +1599,12 @@ export default function App() {
     onEditBooking: handleEditBooking,
     onNewBooking: handleOpenNewBooking,
     onUpdateStatus: updateBookingStatus,
-    onAddPayment: async (booking: Booking) => { setSelectedBooking(booking); await fetchBookingPayments(booking.id); setIsPaymentModalOpen(true); },
+    onOpenRegistration: (booking: Booking) => {
+      setBookingDetailsInitialTab('registration');
+      setSelectedBooking(booking);
+      void fetchBookingPayments(booking.id);
+    },
+    onAddPayment: async (booking: Booking) => { setBookingDetailsInitialTab('overview'); setSelectedBooking(booking); await fetchBookingPayments(booking.id); setIsPaymentModalOpen(true); },
     isRevenueVisible,
     isLoading: isBookingsLoading,
     error: bookingsError,
@@ -1691,8 +1702,9 @@ export default function App() {
         {selectedBooking && (
           <BookingDetailsModal
             isOpen={!!selectedBooking}
-            onClose={() => setSelectedBooking(null)}
+            onClose={() => { setSelectedBooking(null); setBookingDetailsInitialTab('overview'); }}
             booking={selectedBooking}
+            initialTab={bookingDetailsInitialTab}
             payments={currentBookingPayments}
             isLoadingPayments={isLoadingPayments}
             paymentsError={paymentsError}

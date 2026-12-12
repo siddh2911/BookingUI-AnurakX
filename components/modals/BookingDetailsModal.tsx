@@ -13,6 +13,7 @@ interface BookingDetailsModalProps {
     isOpen: boolean;
     onClose: () => void;
     booking: Booking;
+    initialTab?: 'overview' | 'registration';
     payments?: Payment[];
     isLoadingPayments?: boolean;
     paymentsError?: string | null;
@@ -26,6 +27,7 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
     isOpen,
     onClose,
     booking,
+    initialTab = 'overview',
     payments = [],
     isLoadingPayments = false,
     paymentsError = null,
@@ -35,13 +37,13 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
     onSendReviewRequest,
 }) => {
     const [upiConfig, setUpiConfig] = useState<{ vpa: string; payeeName: string }>({ vpa: '', payeeName: 'Karuna Villa' });
-    const [activeTab, setActiveTab] = useState<'overview' | 'registration'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'registration'>(initialTab);
 
     useEffect(() => {
         if (isOpen) {
-            setActiveTab('overview');
+            setActiveTab(initialTab);
         }
-    }, [isOpen, booking?.id]);
+    }, [isOpen, booking?.id, initialTab]);
 
     useEffect(() => {
         if (isOpen && booking?.id && onLoadPayments) {

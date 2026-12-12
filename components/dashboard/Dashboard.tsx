@@ -33,6 +33,7 @@ interface DashboardProps {
   setIsRevenueVisible: (visible: boolean) => void;
   handleSendReviewRequest?: (b: Booking) => void;
   onUpdateStatus?: (bookingId: string, status: BookingStatus) => Promise<void> | void;
+  onOpenRegistration?: (booking: Booking) => void;
   onAddPayment?: (booking: Booking) => Promise<void> | void;
   onMarkRoomClean?: (room: Room) => Promise<void> | void;
   isLoading?: boolean;
@@ -60,6 +61,7 @@ const Dashboard: React.FC<DashboardProps> = ({
   setIsRevenueVisible,
   handleSendReviewRequest,
   onUpdateStatus,
+  onOpenRegistration,
   onAddPayment,
   onMarkRoomClean,
   isLoading = false,
@@ -100,6 +102,7 @@ const Dashboard: React.FC<DashboardProps> = ({
         onOpenNewBooking={handleOpenNewBooking}
         onEditBooking={handleEditBooking}
         onUpdateStatus={onUpdateStatus}
+        onOpenRegistration={onOpenRegistration}
         onAddPayment={onAddPayment}
         onSendReviewRequest={handleSendReviewRequest}
         onMarkRoomClean={onMarkRoomClean}

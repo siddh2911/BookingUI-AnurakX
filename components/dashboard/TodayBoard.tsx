@@ -45,6 +45,7 @@ interface TodayBoardProps {
   onOpenNewBooking?: (date: Date) => void;
   onEditBooking: (booking: Booking, isViewOnly?: boolean) => void;
   onUpdateStatus?: (bookingId: string, status: BookingStatus) => Promise<void> | void;
+  onOpenRegistration?: (booking: Booking) => void;
   onAddPayment?: (booking: Booking) => Promise<void> | void;
   onSendReviewRequest?: (booking: Booking) => void;
   onMarkRoomClean?: (room: Room) => Promise<void> | void;
@@ -73,6 +74,7 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
   onOpenNewBooking,
   onEditBooking,
   onUpdateStatus,
+  onOpenRegistration,
   onAddPayment,
   onSendReviewRequest,
   onMarkRoomClean,
@@ -218,7 +220,7 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
       .filter(b => {
         const eff = getEffectiveStatus(b);
         if (!isActive(eff) || eff === BookingStatus.CHECKED_OUT) return false;
-        if (eff === BookingStatus.CHECKED_IN) return true;
+        if (eff === BookingStatus.CHECKED_IN) return b.checkOutDate >= today;
         return b.checkInDate <= today && b.checkOutDate > today;
       })
       .sort((a, b) => a.checkOutDate.localeCompare(b.checkOutDate));
@@ -1329,7 +1331,7 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                 onClick={() => {
                   const b = idGuardPrompt.booking;
                   setIdGuardPrompt(null);
-                  (onAddPayment ?? onEditBooking)?.(b);
+                  (onOpenRegistration ?? onEditBooking)?.(b);
                 }}
                 className="px-3 py-1.5 rounded-lg bg-white text-slate-900 text-xs font-bold hover:bg-slate-100 transition"
               >
