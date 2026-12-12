@@ -131,6 +131,14 @@ export interface TvStrings {
     nowPlaying: string;
     tapToPlay: string;
     muted: string;
+    boatsRunning: string;
+    boatsSuspended: string;
+    aartiOnGhat: string;
+    aartiOnRooftop: string;
+    riverNormal: string;
+    riverHigh: string;
+    riverFlood: string;
+    aqiPoorTip: string;
 }
 
 export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
@@ -162,6 +170,14 @@ export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
         nowPlaying: 'Now Playing',
         tapToPlay: 'Tap to Play',
         muted: 'Muted',
+        boatsRunning: 'Boats running',
+        boatsSuspended: 'Boats suspended',
+        aartiOnGhat: 'Aarti on the ghat',
+        aartiOnRooftop: 'Aarti on rooftops',
+        riverNormal: 'Ganga Normal',
+        riverHigh: 'Ganga High',
+        riverFlood: 'Ganga Flood',
+        aqiPoorTip: 'Air is poor today — masks available at reception; evening rooftop is clearer',
     },
     hi: {
         joinWifi: 'वाई-फ़ाई से जुड़ें',
@@ -191,6 +207,14 @@ export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
         nowPlaying: 'चल रहा है',
         tapToPlay: 'चलाने के लिए दबाएँ',
         muted: 'म्यूट',
+        boatsRunning: 'नौका चल रही हैं',
+        boatsSuspended: 'नौका सेवा स्थगित',
+        aartiOnGhat: 'घाट पर आरती',
+        aartiOnRooftop: 'छत पर आरती',
+        riverNormal: 'गंगा सामान्य',
+        riverHigh: 'गंगा जलस्तर ऊँचा',
+        riverFlood: 'गंगा बाढ़ स्तर',
+        aqiPoorTip: 'आज हवा की गुणवत्ता ख़राब है — रिसेप्शन पर मास्क उपलब्ध हैं; शाम को छत पर हवा साफ़ है',
     },
     bn: {
         joinWifi: 'ওয়াই-ফাই সংযোগ',
@@ -220,6 +244,14 @@ export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
         nowPlaying: 'চলছে',
         tapToPlay: 'চালু করতে চাপুন',
         muted: 'মিউট',
+        boatsRunning: 'নৌকা চলছে',
+        boatsSuspended: 'নৌকা বন্ধ',
+        aartiOnGhat: 'ঘাটে আরতি',
+        aartiOnRooftop: 'ছাদে আরতি',
+        riverNormal: 'গঙ্গা স্বাভাবিক',
+        riverHigh: 'গঙ্গার জল বেশি',
+        riverFlood: 'গঙ্গা বন্যার স্তরে',
+        aqiPoorTip: 'আজ বাতাসের মান খারাপ — রিসেপশনে মাস্ক আছে; সন্ধ্যায় ছাদে বাতাস পরিষ্কার',
     },
     te: {
         joinWifi: 'వై-ఫై కనెక్ట్ చేయండి',
@@ -249,6 +281,14 @@ export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
         nowPlaying: 'ప్లే అవుతోంది',
         tapToPlay: 'ప్లే చేయడానికి నొక్కండి',
         muted: 'మ్యూట్',
+        boatsRunning: 'పడవలు నడుస్తున్నాయి',
+        boatsSuspended: 'పడవలు నిలిపివేయబడ్డాయి',
+        aartiOnGhat: 'ఘాట్ వద్ద హారతి',
+        aartiOnRooftop: 'పైకప్పుపై హారతి',
+        riverNormal: 'గంగ సాధారణం',
+        riverHigh: 'గంగ నీటిమట్టం ఎక్కువ',
+        riverFlood: 'గంగ వరద స్థాయి',
+        aqiPoorTip: 'ఈరోజు గాలి నాణ్యత తక్కువగా ఉంది — రిసెప్షన్‌లో మాస్కులు అందుబాటులో ఉన్నాయి',
     },
     ta: {
         joinWifi: 'வை-ஃபை இணைப்பு',
@@ -278,6 +318,14 @@ export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
         nowPlaying: 'இசைக்கிறது',
         tapToPlay: 'இயக்க அழுத்தவும்',
         muted: 'ஒலியடக்கம்',
+        boatsRunning: 'படகுகள் இயங்குகின்றன',
+        boatsSuspended: 'படகு சேவை நிறுத்தம்',
+        aartiOnGhat: 'படித்துறையில் ஆரத்தி',
+        aartiOnRooftop: 'மொட்டைமாடியில் ஆரத்தி',
+        riverNormal: 'கங்கை சாதாரணம்',
+        riverHigh: 'கங்கை நீர்மட்டம் அதிகம்',
+        riverFlood: 'கங்கை வெள்ள நிலை',
+        aqiPoorTip: 'இன்று காற்றின் தரம் குறைவு — வரவேற்பறையில் முகக்கவசம் உள்ளது',
     },
     mr: {
         joinWifi: 'वाय-फाय जोडा',
@@ -307,6 +355,14 @@ export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
         nowPlaying: 'सुरू आहे',
         tapToPlay: 'सुरू करण्यासाठी दाबा',
         muted: 'म्यूट',
+        boatsRunning: 'बोट सुरू आहे',
+        boatsSuspended: 'बोट सेवा बंद',
+        aartiOnGhat: 'घाटावर आरती',
+        aartiOnRooftop: 'छतावर आरती',
+        riverNormal: 'गंगा सामान्य',
+        riverHigh: 'गंगा पातळी जास्त',
+        riverFlood: 'गंगा पूर पातळी',
+        aqiPoorTip: 'आज हवेची गुणवत्ता खराब आहे — रिसेप्शनवर मास्क उपलब्ध आहेत; संध्याकाळी छतावर हवा स्वच्छ असते',
     },
     gu: {
         joinWifi: 'વાઇ-ફાઇ જોડો',
@@ -336,6 +392,14 @@ export const TV_TRANSLATIONS: Record<TvLanguage, TvStrings> = {
         nowPlaying: 'ચાલી રહ્યું છે',
         tapToPlay: 'ચલાવવા માટે દબાવો',
         muted: 'મ્યૂટ',
+        boatsRunning: 'બોટ ચાલુ છે',
+        boatsSuspended: 'બોટ સેવા બંધ',
+        aartiOnGhat: 'ઘાટ પર આરતી',
+        aartiOnRooftop: 'છત પર આરતી',
+        riverNormal: 'ગંગા સામાન્ય',
+        riverHigh: 'ગંગા સ્તર ઊંચું',
+        riverFlood: 'ગંગા પૂર સ્તર',
+        aqiPoorTip: 'આજે હવાની ગુણવત્તા નબળી છે — રિસેપ્શન પર માસ્ક ઉપલબ્ધ છે; સાંજે છત પર હવા સ્વચ્છ છે',
     },
 };
 

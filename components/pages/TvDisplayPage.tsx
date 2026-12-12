@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { API_BASE_URL } from '../../constants/api';
-import { Calendar, Clock, KeyRound, MapPin, Sparkles, ShieldCheck, MessageCircle, Lock, Check, Wifi, Maximize2, Music, Volume2, VolumeX, Sun, CloudSun, Cloud, CloudFog, CloudRain, CloudLightning, Flame, Sunrise, Globe } from 'lucide-react';
+import { Calendar, Clock, KeyRound, MapPin, Sparkles, ShieldCheck, MessageCircle, Lock, Check, Wifi, Maximize2, Music, Volume2, VolumeX, Sun, CloudSun, Cloud, CloudFog, CloudRain, CloudLightning, Flame, Sunrise, Globe, Waves, Wind } from 'lucide-react';
 import { TV_TRANSLATIONS, GUEST_LANGUAGE_OPTIONS, normalizeTvLanguage, TvLanguage } from '../../translations';
+import { GangaAirConditions } from '../../services/gangaAirApi';
 
 interface TvBooking {
   id: string;
@@ -82,6 +83,7 @@ interface TvPayload {
   guestLanguage?: string;
   translations?: Record<string, TvTranslatedFields>;
   kashiToday?: KashiTodayData;
+  gangaAir?: GangaAirConditions;
 }
 
 type ScreenMode = 'stay' | 'checkout' | 'vacant';
@@ -1585,16 +1587,55 @@ const TvDisplayPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Line 3: Sunrise & Best Boat Time */}
+                  {/* Line 3: Sunrise & Best Boat Time (hide boat promo if boats suspended) */}
                   {payload.kashiToday.sunrise && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 15, fontWeight: 600, color: 'rgba(248,244,238,0.88)' }}>
                       <Sunrise size={15} color="#e8c594" style={{ flex: 'none' }} />
                       <span>
                         {t.sunrise} {payload.kashiToday.sunrise}
-                        {payload.kashiToday.bestBoatTime ? ` — ${t.bestBoatTime} ${payload.kashiToday.bestBoatTime}` : ''}
+                        {payload.kashiToday.bestBoatTime && payload.gangaAir?.boatsRunning !== false
+                          ? ` — ${t.bestBoatTime} ${payload.kashiToday.bestBoatTime}`
+                          : ''}
                       </span>
                     </div>
                   )}
+
+                  {/* Ganga & Air Watch Strip (River Level, Boats, Aarti Venue, AQI) */}
+                  {payload.gangaAir && (payload.gangaAir.live || payload.gangaAir.manualOverrideActive) && (() => {
+                    const ga = payload.gangaAir;
+                    const riverLabel = ga.riverState === 'FLOOD' ? t.riverFlood : ga.riverState === 'HIGH' ? t.riverHigh : t.riverNormal;
+                    const riverColor = ga.riverState === 'FLOOD' ? '#fca5a5' : ga.riverState === 'HIGH' ? '#fcd34d' : '#93c5fd';
+                    const aqi = ga.usAqi;
+                    const isPoorAqi = typeof aqi === 'number' && aqi >= 151;
+                    const aqiColor = typeof aqi === 'number' ? (aqi >= 151 ? '#fca5a5' : aqi >= 101 ? '#fcd34d' : '#9cdbb5') : '#d6d2cc';
+                    return (
+                      <div style={{ marginTop: 4, paddingTop: 8, borderTop: '1px solid rgba(255,247,235,0.12)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px', borderRadius: 999, background: 'rgba(255,247,235,0.08)', color: riverColor }}>
+                            <Waves size={13} />
+                            {riverLabel}
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px', borderRadius: 999, background: ga.boatsRunning ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.22)', color: ga.boatsRunning ? '#9cdbb5' : '#fca5a5' }}>
+                            {ga.boatsRunning ? `✓ ${t.boatsRunning}` : `⛔ ${t.boatsSuspended}`}
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px', borderRadius: 999, background: 'rgba(255,247,235,0.08)', color: '#f3d7ad' }}>
+                            {ga.aartiVenue === 'Rooftop' ? t.aartiOnRooftop : t.aartiOnGhat}
+                          </span>
+                          {typeof aqi === 'number' && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px', borderRadius: 999, background: 'rgba(255,247,235,0.08)', color: aqiColor }}>
+                              <Wind size={12} />
+                              AQI {aqi}
+                            </span>
+                          )}
+                        </div>
+                        {isPoorAqi && (
+                          <div style={{ fontSize: 12.5, fontWeight: 600, color: '#fde68a', background: 'rgba(245,158,11,0.16)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 10, padding: '5px 10px' }}>
+                            {t.aqiPoorTip}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -1641,9 +1682,21 @@ const TvDisplayPage: React.FC = () => {
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <Sunrise size={13} color="#e8c594" />
                         {t.sunrise} {payload.kashiToday.sunrise}
-                        {payload.kashiToday.bestBoatTime ? ` (${t.boatShort} ${payload.kashiToday.bestBoatTime})` : ''}
+                        {payload.kashiToday.bestBoatTime && payload.gangaAir?.boatsRunning !== false
+                          ? ` (${t.boatShort} ${payload.kashiToday.bestBoatTime})`
+                          : ''}
                       </span>
                     </>
+                  )}
+                  {payload.gangaAir?.boatsRunning === false && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, background: 'rgba(239,68,68,0.22)', color: '#fca5a5', fontSize: 12, fontWeight: 700 }}>
+                      ⛔ {t.boatsSuspended}
+                    </span>
+                  )}
+                  {typeof payload.gangaAir?.usAqi === 'number' && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12.5, fontWeight: 700, color: payload.gangaAir.usAqi >= 151 ? '#fca5a5' : '#9cdbb5' }}>
+                      <Wind size={12} /> AQI {payload.gangaAir.usAqi}
+                    </span>
                   )}
                   {payload.kashiToday.fogWarning && (
                     <span

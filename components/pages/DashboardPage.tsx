@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Dashboard from '../dashboard/Dashboard';
+import GangaAirStrip from '../dashboard/GangaAirStrip';
 import VaranasiEventsCard from '../dashboard/VaranasiEventsCard';
 import {
   Flame,
@@ -592,6 +593,9 @@ export default function DashboardPage({ dashboardProps }: { dashboardProps: any 
           </div>
         </div>
       </header>
+
+      {/* Live Ganga River Level, Boats & AQI Conditions Strip */}
+      <GangaAirStrip isAdmin={dashboardProps?.isAdmin !== false} />
 
       {/* Non-blocking Inline Error Banner (keeps last good data visible) */}
       {error && (

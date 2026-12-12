@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { Booking, BookingStatus, Room, HousekeepingTask } from '../../types';
 import { getBookingRegistrationSummary, RegistrationSummary } from '../../services/complianceApi';
+import { GangaAirConditions, getMarketConditions } from '../../services/gangaAirApi';
 import { parseYmd } from '../../lib/dateUtils';
 import PlatformIcon from '../common/PlatformIcon';
 import { useTheme } from '../../hooks/useTheme';
@@ -272,6 +273,36 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
     booking: Booking;
     summary: RegistrationSummary;
   } | null>(null);
+
+  const [gangaAir, setGangaAir] = useState<GangaAirConditions | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getMarketConditions()
+      .then((res) => { if (!cancelled) setGangaAir(res); })
+      .catch(() => {});
+    const onUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<GangaAirConditions>).detail;
+      if (detail) setGangaAir(detail);
+    };
+    window.addEventListener('karuna:ghat-status-updated', onUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('karuna:ghat-status-updated', onUpdated);
+    };
+  }, []);
+
+  const suspendedBoatAlertCount = useMemo(() => {
+    if (!gangaAir || gangaAir.boatsRunning !== false) return 0;
+    if (typeof gangaAir.boatAddonsAffectedCount === 'number' && gangaAir.boatAddonsAffectedCount > 0) {
+      return gangaAir.boatAddonsAffectedCount;
+    }
+    return bookings.filter((b) => {
+      const eff = getEffectiveStatus(b);
+      if (eff === BookingStatus.CANCELLED || eff === BookingStatus.NO_SHOW || eff === BookingStatus.CHECKED_OUT) return false;
+      if (b.checkOutDate <= today) return false;
+      return (b.additionalCharges || []).some((c) => String(c.description || '').toLowerCase().includes('boat'));
+    }).length;
+  }, [gangaAir, bookings, today, optimisticStatuses]);
 
   const triggerOptimisticStatus = (booking: Booking, nextStatus: BookingStatus, overrideIdCheck = false) => {
     if (!isAdmin || !onUpdateStatus) return;
@@ -656,6 +687,30 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
             )}
           </div>
         </div>
+
+        {/* Boats Suspended Concierge Alert (reads BookingCharge lines containing "boat") */}
+        {gangaAir?.boatsRunning === false && suspendedBoatAlertCount > 0 && (
+          <div
+            role="alert"
+            className={`mb-4 px-4 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs font-semibold relative z-10 ${
+              night
+                ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={15} className="text-rose-500 shrink-0" />
+              <span>
+                Boats suspended — {suspendedBoatAlertCount} sunrise-boat add-on{suspendedBoatAlertCount === 1 ? '' : 's'} booked for upcoming stays. Offer Sarnath trip or Rooftop Aarti instead.
+              </span>
+            </div>
+            {gangaAir.boatAddonsAffected && gangaAir.boatAddonsAffected.length > 0 && (
+              <span className={`text-[11px] font-medium ${night ? 'text-rose-300' : 'text-rose-700'}`}>
+                {gangaAir.boatAddonsAffected.map((a) => `Rm ${a.roomNumber} (${a.guestName})`).join(' · ')}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Skeleton / Empty / List / Carousel */}
         {isInitialLoad ? (
