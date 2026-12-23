@@ -31,6 +31,7 @@ const BookingList: React.FC<BookingListProps> = ({
 }) => {
   const [sortConfig, setSortConfig] = React.useState<{ key: keyof Booking | 'roomNumber' | 'balance'; direction: 'asc' | 'desc' } | null>({ key: 'checkInDate', direction: 'asc' });
   const [activeTab, setActiveTab] = React.useState<'upcoming' | 'past'>('upcoming');
+  const [searchQuery, setSearchQuery] = React.useState('');
 
   // Automatically switch sort order based on Tab context
   // Upcoming: Show closest dates first (ASC)
@@ -43,8 +44,21 @@ const BookingList: React.FC<BookingListProps> = ({
   }, [activeTab]);
 
   const filteredAndSortedBookings = React.useMemo(() => {
-    // 1. Initial Filter by Search/Label
+    // 1. Initial Filter by Search (guest name, phone, email, room number, booking ID)
     let result = [...bookings];
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      result = result.filter(booking => {
+        const roomNumber = rooms.find(r => r.id === booking.roomId)?.number || '';
+        return (
+          (booking.guestName || '').toLowerCase().includes(q) ||
+          (booking.guestPhone || '').toLowerCase().includes(q) ||
+          (booking.guestEmail || '').toLowerCase().includes(q) ||
+          String(roomNumber).toLowerCase().includes(q) ||
+          String(booking.id || '').toLowerCase().includes(q)
+        );
+      });
+    }
 
     // 2. Filter by Tab (Upcoming vs Past)
     const today = new Date();
@@ -85,7 +99,7 @@ const BookingList: React.FC<BookingListProps> = ({
     }
 
     return result;
-  }, [bookings, sortConfig, rooms, activeTab]);
+  }, [bookings, sortConfig, rooms, activeTab, searchQuery]);
 
   const requestSort = (key: any) => {
     let direction: 'asc' | 'desc' = 'asc';
@@ -108,7 +122,30 @@ const BookingList: React.FC<BookingListProps> = ({
           <p className="text-slate-500 text-sm hidden md:block">Manage reservations and guests</p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 w-full md:w-auto">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+          {/* Search by Guest Name / Room / Phone */}
+          <div className="relative w-full sm:w-64">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search guest name, room, phone..."
+              aria-label="Search bookings by guest name"
+              className="w-full pl-9 pr-8 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
           {/* Tabs - Integrated into Header */}
           <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg">
             <button

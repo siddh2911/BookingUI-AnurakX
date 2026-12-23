@@ -13,6 +13,8 @@ import {
   Save,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   RefreshCw,
   Sparkles,
   Trash2,
@@ -162,11 +164,21 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest, onGu
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search name, phone, email, tags..."
+              placeholder="Search guest name, phone, email, tags..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+              className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear guest search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
           <button
             type="button"
@@ -284,12 +296,21 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest, onGu
             <span>
               Page {page + 1} of {totalPages}
             </span>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => setPage(0)}
+                title="First page"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40"
+              >
+                <ChevronsLeft size={14} /> First
+              </button>
               <button
                 type="button"
                 disabled={page === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40"
               >
                 <ChevronLeft size={14} /> Prev
               </button>
@@ -297,9 +318,18 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest, onGu
                 type="button"
                 disabled={page + 1 >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40"
               >
                 Next <ChevronRight size={14} />
+              </button>
+              <button
+                type="button"
+                disabled={page + 1 >= totalPages}
+                onClick={() => setPage(totalPages - 1)}
+                title="Last page"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40"
+              >
+                Last <ChevronsRight size={14} />
               </button>
             </div>
           </div>
