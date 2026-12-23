@@ -192,12 +192,16 @@ const NewBookingModal: React.FC<NewBookingModalProps> = ({
       const nights = Math.max(1, Math.ceil((new Date(maxDate).getTime() - new Date(minDate).getTime()) / (1000 * 60 * 60 * 24)));
       const newRate = nights > 0 ? parseFloat((totalAmt / nights).toFixed(2)) : 0;
 
+      const hasAirbnb = sanitizedSources.some((s) => s.source === BookingSource.AIRBNB);
+      const prevHadAirbnb = (newBookingData.sources || []).some((s: any) => s.source === BookingSource.AIRBNB);
+
       setNewBookingData({
          ...newBookingData,
          sources: sanitizedSources,
          checkIn: minDate,
          checkOut: maxDate,
-         roomRate: newRate
+         roomRate: newRate,
+         ...(hasAirbnb && !prevHadAirbnb ? { paymentMethod: PaymentMethod.UPI } : {}),
       });
    };
 

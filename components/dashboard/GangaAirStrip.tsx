@@ -32,7 +32,7 @@ const GangaAirStrip: React.FC<Props> = ({ isAdmin = true }) => {
   };
 
   useEffect(() => {
-    void load(false);
+    void load(true);
   }, []);
 
   if (!data) return null;
@@ -137,6 +137,17 @@ const GangaAirStrip: React.FC<Props> = ({ isAdmin = true }) => {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {data.fetchedAt && (
+            <span className={`text-[10px] font-medium hidden sm:inline mr-1 ${night ? 'text-slate-400' : 'text-slate-400'}`}>
+              Updated{' '}
+              {new Date(data.fetchedAt).toLocaleTimeString('en-IN', {
+                hour: 'numeric',
+                minute: '2-digit',
+                hour12: true,
+                timeZone: 'Asia/Kolkata',
+              })}
+            </span>
+          )}
           {isAdmin && (
             <button
               type="button"
