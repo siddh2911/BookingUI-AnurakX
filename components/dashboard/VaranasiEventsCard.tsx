@@ -1043,22 +1043,30 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
 
           <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
             {(() => {
+              const parseNewsTime = (raw?: string): number => {
+                if (!raw) return 0;
+                const normalized = raw.trim().replace(/\s+IST$/i, ' +0530');
+                const ts = Date.parse(normalized);
+                return Number.isNaN(ts) ? 0 : ts;
+              };
               const q = newsSearch.trim().toLowerCase();
-              const filtered = (data?.newsFeed || []).filter((item: any) => {
-                if (newsTopicFilter === 'SPORTS') {
-                  if (item.category !== 'SPORTS') return false;
-                } else if (newsTopicFilter === 'NEAR_PROPERTY') {
-                  if (!item.nearProperty) return false;
-                } else if (newsTopicFilter === 'SURGE') {
-                  if (item.demandSignal !== 'HIGH_SURGE' && item.demandSignal !== 'MODERATE_DEMAND') return false;
-                } else if (newsTopicFilter !== 'ALL' && item.topic !== newsTopicFilter) {
-                  return false;
-                }
-                if (q && !item.title.toLowerCase().includes(q) && !item.source.toLowerCase().includes(q)) {
-                  return false;
-                }
-                return true;
-              });
+              const filtered = (data?.newsFeed || [])
+                .filter((item: any) => {
+                  if (newsTopicFilter === 'SPORTS') {
+                    if (item.category !== 'SPORTS') return false;
+                  } else if (newsTopicFilter === 'NEAR_PROPERTY') {
+                    if (!item.nearProperty) return false;
+                  } else if (newsTopicFilter === 'SURGE') {
+                    if (item.demandSignal !== 'HIGH_SURGE' && item.demandSignal !== 'MODERATE_DEMAND') return false;
+                  } else if (newsTopicFilter !== 'ALL' && item.topic !== newsTopicFilter) {
+                    return false;
+                  }
+                  if (q && !item.title.toLowerCase().includes(q) && !item.source.toLowerCase().includes(q)) {
+                    return false;
+                  }
+                  return true;
+                })
+                .sort((a: any, b: any) => parseNewsTime(b.publishedAt) - parseNewsTime(a.publishedAt));
               if (filtered.length === 0) {
                 return (
                   <div className="py-12 text-center text-sm text-slate-400">
