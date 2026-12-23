@@ -98,3 +98,14 @@ export const lookupGuestByMobile = async (mobile: string): Promise<GuestLookupRe
   if (!res.ok) return { found: false };
   return res.json();
 };
+
+export const deleteGuest = async (
+  id: number
+): Promise<{ deleted: boolean; guestId: number; deletedBookings: number }> => {
+  const res = await fetch(`${API_BASE_URL}/api/guests/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { ...csrfHeaders() },
+  });
+  return parseJson(res, 'Failed to delete guest data');
+};

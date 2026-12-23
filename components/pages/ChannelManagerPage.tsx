@@ -62,6 +62,7 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
     const [syncStatus, setSyncStatus] = useState<'idle' | 'checking' | 'confirm_override' | 'importing' | 'success' | 'error'>('idle');
     const [errorMessage, setErrorMessage] = useState<string>('');
     const [preview, setPreview] = useState<IcalPreviewResponse | null>(null);
+    const [selectedReadyUids, setSelectedReadyUids] = useState<Set<string>>(new Set());
     const [selectedOverrideUids, setSelectedOverrideUids] = useState<Set<string>>(new Set());
     const [lastResult, setLastResult] = useState<IcalImportResult | null>(null);
     const [copiedExport, setCopiedExport] = useState(false);
@@ -406,26 +407,47 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
-    const executeFinalImport = async (overrideUids: string[]) => {
+    const executeFinalImport = async (overrideUids: string[], readyUids?: string[]) => {
         if (!selectedRoom) return;
         setSyncStatus('importing');
         setErrorMessage('');
         try {
+            const allowedSet = readyUids ? new Set([...readyUids, ...overrideUids]) : null;
+            // For structured JSON/CSV imports, also filter the rows sent to the server so per-guest selection
+            // works immediately even against older backend builds.
+            const filteredStructured = (() => {
+                if (!uploadedReservations || !allowedSet || !preview) return uploadedReservations;
+                const chosenItems = [...preview.ready, ...preview.conflicts].filter((ev) => allowedSet.has(ev.uid));
+                return uploadedReservations.filter((row) =>
+                    chosenItems.some((ev) => {
+                        if (row.confirmationCode && ev.uid.toUpperCase().endsWith(row.confirmationCode.trim().toUpperCase())) {
+                            return true;
+                        }
+                        const rIn = String(row.checkInDate || '').slice(0, 10);
+                        const rOut = String(row.checkOutDate || '').slice(0, 10);
+                        return rIn === ev.checkInDate && rOut === ev.checkOutDate;
+                    })
+                );
+            })();
+
             const res = uploadedReservations
                 ? await confirmStructuredReservations(selectedRoom.number, {
                     source: importSource,
-                    reservations: uploadedReservations,
+                    reservations: filteredStructured || [],
                     overrideUids,
+                    selectedUids: readyUids,
                 })
                 : await confirmRoomIcalImport(selectedRoom.number, {
                     url: uploadedIcsContent ? undefined : importUrl.trim(),
                     icsContent: uploadedIcsContent || undefined,
                     source: importSource,
                     overrideUids,
+                    selectedUids: readyUids,
                     saveUrl: saveUrlForAutoSync && !uploadedIcsContent,
                 });
             setLastResult(res);
             setPreview(null);
+            setSelectedReadyUids(new Set());
             setSelectedOverrideUids(new Set());
             clearUploadedFile();
             setSyncStatus('success');
@@ -468,6 +490,7 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
             if (previewRes.conflicts.length > 0 || previewRes.ready.length > 0) {
                 // Always show preview of safe guests + any conflicting dates for explicit confirmation
                 setPreview(previewRes);
+                setSelectedReadyUids(new Set(previewRes.ready.map((r) => r.uid)));
                 setSelectedOverrideUids(new Set());
                 setSyncStatus('confirm_override');
                 return;
@@ -478,6 +501,24 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
         } catch (err: any) {
             setErrorMessage(err?.message || 'Failed to fetch or parse iCal calendar.');
             setSyncStatus('error');
+        }
+    };
+
+    const toggleReadyUid = (uid: string) => {
+        setSelectedReadyUids((prev) => {
+            const next = new Set(prev);
+            if (next.has(uid)) next.delete(uid);
+            else next.add(uid);
+            return next;
+        });
+    };
+
+    const toggleAllReady = () => {
+        if (!preview) return;
+        if (selectedReadyUids.size === preview.ready.length) {
+            setSelectedReadyUids(new Set());
+        } else {
+            setSelectedReadyUids(new Set(preview.ready.map((r) => r.uid)));
         }
     };
 
@@ -1052,117 +1093,169 @@ curl -s http://127.0.0.1:4321/health`}
                         {/* SAFE (NON-CONFLICTING) GUESTS SECTION */}
                         {preview.ready.length > 0 && (
                             <div className="p-4 bg-emerald-50/30 space-y-2.5">
-                                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
-                                    <CheckCircle2 size={14} className="text-emerald-600" />
-                                    Safe Bookings Ready to Import ({preview.ready.length})
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
+                                        <CheckCircle2 size={14} className="text-emerald-600" />
+                                        Safe Bookings Ready to Import ({selectedReadyUids.size} / {preview.ready.length} selected)
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={toggleAllReady}
+                                        className="px-2.5 py-1 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 text-[11px] font-bold text-emerald-800"
+                                    >
+                                        {selectedReadyUids.size === preview.ready.length ? 'Deselect All' : 'Select All'}
+                                    </button>
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                    {preview.ready.map((item) => (
-                                        <div
-                                            key={item.uid}
-                                            className="p-3 rounded-xl bg-white border border-emerald-200 text-xs flex items-start justify-between gap-3"
-                                        >
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2 flex-wrap mb-1">
-                                                    <span className="font-bold uppercase tracking-wider text-[10px] text-emerald-700">
-                                                        {item.source || preview.source}
-                                                    </span>
-                                                    <span className="inline-flex items-center gap-1 font-bold text-emerald-900">
-                                                        <Calendar size={12} /> {item.checkInDate} → {item.checkOutDate}
-                                                    </span>
+                                    {preview.ready.map((item) => {
+                                        const isSelected = selectedReadyUids.has(item.uid);
+                                        return (
+                                            <label
+                                                key={item.uid}
+                                                className={`p-3 rounded-xl border text-xs flex items-start gap-3 cursor-pointer transition-colors ${
+                                                    isSelected
+                                                        ? 'bg-white border-emerald-300 shadow-xs'
+                                                        : 'bg-slate-50/70 border-slate-200 opacity-60 hover:opacity-90'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={() => toggleReadyUid(item.uid)}
+                                                    className="mt-1 w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                                                />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                                                        <span className="font-bold uppercase tracking-wider text-[10px] text-emerald-700">
+                                                            {item.source || preview.source}
+                                                        </span>
+                                                        {(item as any).isUpdate && (
+                                                            <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold text-[9px] uppercase">
+                                                                Update
+                                                            </span>
+                                                        )}
+                                                        <span className="inline-flex items-center gap-1 font-bold text-emerald-900">
+                                                            <Calendar size={12} /> {item.checkInDate} → {item.checkOutDate}
+                                                        </span>
+                                                    </div>
+                                                    <div className="font-semibold text-slate-900 text-sm truncate">
+                                                        {item.guestName}
+                                                    </div>
+                                                    {item.summary && item.summary !== item.guestName && (
+                                                        <div className="text-slate-500 mt-0.5 truncate">{item.summary}</div>
+                                                    )}
                                                 </div>
-                                                <div className="font-semibold text-slate-900 text-sm truncate">
-                                                    {item.guestName}
-                                                </div>
-                                                {item.summary && item.summary !== item.guestName && (
-                                                    <div className="text-slate-500 mt-0.5 truncate">{item.summary}</div>
+                                                {Number(item.totalAmount) > 0 && (
+                                                    <span className="font-bold text-emerald-800 shrink-0 text-sm">
+                                                        ₹{Number(item.totalAmount).toLocaleString()}
+                                                    </span>
                                                 )}
-                                            </div>
-                                            {Number(item.totalAmount) > 0 && (
-                                                <span className="font-bold text-emerald-800 shrink-0 text-sm">
-                                                    ₹{Number(item.totalAmount).toLocaleString()}
-                                                </span>
-                                            )}
-                                        </div>
-                                    ))}
+                                            </label>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         )}
 
-                        {/* CONFLICTING GUESTS SECTION */}
+                        {/* ALREADY BOOKED / OVERLAPPING GUESTS — CHOOSE WHICH ONE TO KEEP */}
                         {preview.conflicts.length > 0 && (
                             <div className="divide-y divide-slate-100">
-                                <div className="px-4 py-2.5 bg-amber-50/50 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800">
-                                    <AlertTriangle size={14} className="text-amber-600" />
-                                    Conflicting Bookings — Select Any to Override ({preview.conflicts.length})
+                                <div className="px-4 py-2.5 bg-amber-50/50 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-amber-800">
+                                    <span className="flex items-center gap-2">
+                                        <AlertTriangle size={14} className="text-amber-600" />
+                                        Already Booked in Room {preview.roomNumber} — Choose Which Guest to Keep ({preview.conflicts.length})
+                                    </span>
+                                    <span className="text-[11px] font-semibold normal-case text-amber-700">
+                                        Click a card to select Existing vs Incoming
+                                    </span>
                                 </div>
                                 {preview.conflicts.map((conflict) => {
-                                    const checked = selectedOverrideUids.has(conflict.uid);
+                                    const useIncoming = selectedOverrideUids.has(conflict.uid);
+                                    const isUpdate = Boolean((conflict as any).isUpdate);
                                     return (
-                                        <label
-                                            key={conflict.uid}
-                                            className={`p-4 flex items-start gap-4 cursor-pointer transition-colors ${
-                                                checked ? 'bg-amber-50/60' : 'hover:bg-slate-50'
-                                            }`}
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                onChange={() => toggleOverrideUid(conflict.uid)}
-                                                className="mt-1 w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
-                                            />
-                                            <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                                                {/* Incoming iCal Booking */}
-                                                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                                                    <div className="flex items-center justify-between gap-2 mb-1">
-                                                        <span className="font-bold uppercase tracking-wider text-[10px] text-emerald-700">
-                                                            Incoming ({conflict.source})
+                                        <div key={conflict.uid} className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                            {/* Option 1: Keep Existing Booking(s) */}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (useIncoming) toggleOverrideUid(conflict.uid);
+                                                }}
+                                                className={`text-left p-3.5 rounded-xl border-2 transition-all space-y-2 ${
+                                                    !useIncoming
+                                                        ? 'bg-blue-50/70 border-blue-500 shadow-xs'
+                                                        : 'bg-slate-50/70 border-slate-200 opacity-65 hover:opacity-95'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-blue-700">
+                                                        <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${!useIncoming ? 'border-blue-600 bg-blue-600' : 'border-slate-400 bg-white'}`}>
+                                                            {!useIncoming && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                                                         </span>
-                                                        <span className="inline-flex items-center gap-1 font-bold text-emerald-900">
-                                                            <Calendar size={12} /> {conflict.checkInDate} → {conflict.checkOutDate}
-                                                        </span>
-                                                    </div>
-                                                    <div className="flex items-center justify-between gap-2">
+                                                        {!useIncoming ? 'Keeping Existing Booking' : 'Keep Existing Booking'}
+                                                    </span>
+                                                    <span className="text-[10px] font-semibold text-slate-500">Already in Room {preview.roomNumber}</span>
+                                                </div>
+                                                {conflict.existingBookings.map((eb) => (
+                                                    <div key={eb.id} className="flex items-center justify-between gap-2">
                                                         <div>
-                                                            <div className="font-semibold text-slate-800 text-sm">{conflict.guestName}</div>
-                                                            {conflict.summary && conflict.summary !== conflict.guestName && (
-                                                                <div className="text-slate-500 mt-0.5">{conflict.summary}</div>
-                                                            )}
+                                                            <div className="font-semibold text-slate-900 text-sm">
+                                                                {eb.guestName}{' '}
+                                                                <span className="text-[11px] font-normal text-slate-500">({eb.bookingSource})</span>
+                                                            </div>
+                                                            <div className="text-slate-600 font-medium">
+                                                                {eb.checkInDate} → {eb.checkOutDate} · {eb.status}
+                                                            </div>
                                                         </div>
-                                                        {Number(conflict.totalAmount) > 0 && (
-                                                            <span className="font-bold text-emerald-800 shrink-0 text-sm">
-                                                                ₹{Number(conflict.totalAmount).toLocaleString()}
+                                                        {eb.totalAmount > 0 && (
+                                                            <span className="font-bold text-slate-800 shrink-0 text-sm">
+                                                                ₹{Number(eb.totalAmount).toLocaleString()}
                                                             </span>
                                                         )}
                                                     </div>
-                                                </div>
+                                                ))}
+                                            </button>
 
-                                                {/* Conflicting Existing Booking(s) */}
-                                                <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 space-y-2">
-                                                    <div className="font-bold uppercase tracking-wider text-[10px] text-rose-700 flex items-center gap-1">
-                                                        <AlertTriangle size={11} /> Existing Booking{conflict.existingBookings.length > 1 ? 's' : ''} (Will be cancelled if overridden)
-                                                    </div>
-                                                    {conflict.existingBookings.map((eb) => (
-                                                        <div key={eb.id} className="flex items-center justify-between gap-2">
-                                                            <div>
-                                                                <div className="font-semibold text-slate-800 text-sm">
-                                                                    {eb.guestName}{' '}
-                                                                    <span className="text-[11px] font-normal text-slate-500">({eb.bookingSource})</span>
-                                                                </div>
-                                                                <div className="text-rose-800 font-medium">
-                                                                    {eb.checkInDate} → {eb.checkOutDate} · {eb.status}
-                                                                </div>
-                                                            </div>
-                                                            {eb.totalAmount > 0 && (
-                                                                <span className="font-bold text-slate-700 shrink-0">
-                                                                    ₹{Number(eb.totalAmount).toLocaleString()}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    ))}
+                                            {/* Option 2: Use Incoming Booking */}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (!useIncoming) toggleOverrideUid(conflict.uid);
+                                                }}
+                                                className={`text-left p-3.5 rounded-xl border-2 transition-all space-y-1.5 ${
+                                                    useIncoming
+                                                        ? 'bg-emerald-50/80 border-emerald-500 shadow-xs'
+                                                        : 'bg-slate-50/70 border-slate-200 opacity-65 hover:opacity-95'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-emerald-700">
+                                                        <span className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${useIncoming ? 'border-emerald-600 bg-emerald-600' : 'border-slate-400 bg-white'}`}>
+                                                            {useIncoming && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                                        </span>
+                                                        {useIncoming ? `Using Incoming (${conflict.source})` : `Use Incoming (${conflict.source})`}
+                                                    </span>
+                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${isUpdate ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                        {isUpdate ? 'Updates In-Place' : 'Replaces Existing'}
+                                                    </span>
                                                 </div>
-                                            </div>
-                                        </label>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="font-semibold text-slate-900 text-sm truncate">{conflict.guestName}</div>
+                                                        <div className="inline-flex items-center gap-1 font-medium text-emerald-900">
+                                                            <Calendar size={12} /> {conflict.checkInDate} → {conflict.checkOutDate}
+                                                        </div>
+                                                        {conflict.summary && conflict.summary !== conflict.guestName && (
+                                                            <div className="text-slate-500 mt-0.5 truncate">{conflict.summary}</div>
+                                                        )}
+                                                    </div>
+                                                    {Number(conflict.totalAmount) > 0 && (
+                                                        <span className="font-bold text-emerald-800 shrink-0 text-sm">
+                                                            ₹{Number(conflict.totalAmount).toLocaleString()}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        </div>
                                     );
                                 })}
                             </div>
@@ -1174,6 +1267,7 @@ curl -s http://127.0.0.1:4321/health`}
                             type="button"
                             onClick={() => {
                                 setPreview(null);
+                                setSelectedReadyUids(new Set());
                                 setSelectedOverrideUids(new Set());
                                 setSyncStatus('idle');
                             }}
@@ -1184,29 +1278,21 @@ curl -s http://127.0.0.1:4321/health`}
                         {preview.conflicts.length === 0 ? (
                             <button
                                 type="button"
-                                onClick={() => executeFinalImport([])}
-                                className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm"
+                                disabled={selectedReadyUids.size === 0}
+                                onClick={() => executeFinalImport([], Array.from(selectedReadyUids))}
+                                className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
                             >
-                                Confirm &amp; Import {preview.ready.length} Safe Booking{preview.ready.length > 1 ? 's' : ''}
+                                Confirm &amp; Import {selectedReadyUids.size} Selected Booking{selectedReadyUids.size === 1 ? '' : 's'}
                             </button>
                         ) : (
-                            <>
-                                <button
-                                    type="button"
-                                    onClick={() => executeFinalImport([])}
-                                    className="px-4 py-2.5 rounded-lg border border-emerald-600 bg-white hover:bg-emerald-50 text-emerald-700 text-sm font-semibold"
-                                >
-                                    No, Keep Existing ({preview.ready.length > 0 ? `Import ${preview.ready.length} Safe Only` : 'Skip All'})
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={selectedOverrideUids.size === 0}
-                                    onClick={() => executeFinalImport(Array.from(selectedOverrideUids))}
-                                    className="px-5 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
-                                >
-                                    Yes, Override Selected ({selectedOverrideUids.size}) &amp; Import
-                                </button>
-                            </>
+                            <button
+                                type="button"
+                                disabled={selectedReadyUids.size === 0 && selectedOverrideUids.size === 0}
+                                onClick={() => executeFinalImport(Array.from(selectedOverrideUids), Array.from(selectedReadyUids))}
+                                className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                Confirm Choices ({selectedReadyUids.size} New · {selectedOverrideUids.size} Incoming · {preview.conflicts.length - selectedOverrideUids.size} Keep Existing)
+                            </button>
                         )}
                     </div>
                 </div>

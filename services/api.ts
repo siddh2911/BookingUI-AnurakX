@@ -513,7 +513,7 @@ export const previewRoomIcalImport = async (
 
 export const confirmRoomIcalImport = async (
   roomNumber: string,
-  payload: { url?: string; icsContent?: string; source: string; overrideUids: string[]; saveUrl?: boolean }
+  payload: { url?: string; icsContent?: string; source: string; overrideUids: string[]; selectedUids?: string[]; saveUrl?: boolean }
 ): Promise<IcalImportResult> => {
   const response = await fetch(`${API_BASE_URL}/rooms/${encodeURIComponent(roomNumber)}/ical/import`, {
     method: 'POST',
@@ -566,7 +566,7 @@ export const previewStructuredReservations = async (
 
 export const confirmStructuredReservations = async (
   roomNumber: string,
-  payload: { source: string; reservations: StructuredReservationInput[]; overrideUids: string[] }
+  payload: { source: string; reservations: StructuredReservationInput[]; overrideUids: string[]; selectedUids?: string[] }
 ): Promise<IcalImportResult> => {
   const response = await fetch(`${API_BASE_URL}/rooms/${encodeURIComponent(roomNumber)}/reservations/import`, {
     method: 'POST',

@@ -1665,6 +1665,7 @@ export default function App() {
               element={
                 <GuestsPage
                   isAdmin={isAdmin}
+                  onGuestDeleted={fetchBookings}
                   onNewBookingForGuest={(guest) => {
                     handleOpenNewBooking();
                     setNewBookingData((prev) => ({

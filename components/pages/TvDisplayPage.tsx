@@ -230,9 +230,9 @@ function applyName(template: string, guestFirstName: string): { headline: string
   const filled = name
     ? template.replace(/\{name\}/gi, name)
     : template
-        .replace(/,\s*\{name\}/gi, '')
-        .replace(/\s*\{name\}/gi, '')
-        .replace(/\s+([!.,?])/g, '$1');
+      .replace(/,\s*\{name\}/gi, '')
+      .replace(/\s*\{name\}/gi, '')
+      .replace(/\s+([!.,?])/g, '$1');
   const lines = filled.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   return {
     headline: lines[0] || 'Welcome!',
@@ -402,7 +402,7 @@ const TvDisplayPage: React.FC = () => {
     document.addEventListener('visibilitychange', onVis);
     return () => {
       document.removeEventListener('visibilitychange', onVis);
-      if (lock && lock.release) lock.release().catch(() => {});
+      if (lock && lock.release) lock.release().catch(() => { });
     };
   }, []);
 
@@ -416,8 +416,8 @@ const TvDisplayPage: React.FC = () => {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'f' || e.key === 'F') {
-        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-        else document.exitFullscreen?.().catch(() => {});
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { });
+        else document.exitFullscreen?.().catch(() => { });
       }
     };
     reset();
@@ -697,8 +697,8 @@ const TvDisplayPage: React.FC = () => {
   const contactNoteText = dynamicTr?.contactNote || payload.screen?.contactNote || '';
 
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-    else document.exitFullscreen?.().catch(() => {});
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { });
+    else document.exitFullscreen?.().catch(() => { });
   };
 
   // Load YouTube IFrame Player API once when a music URL is present

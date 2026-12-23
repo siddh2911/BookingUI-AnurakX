@@ -15,6 +15,7 @@ import {
   ChevronRight,
   RefreshCw,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import {
   GuestSummary,
@@ -22,17 +23,19 @@ import {
   listGuests,
   getGuestProfile,
   updateGuestProfile,
+  deleteGuest,
 } from '../../services/guestApi';
 
 interface GuestsPageProps {
   isAdmin?: boolean;
   onNewBookingForGuest?: (guest: { fullName: string; mobile: string; email?: string | null }) => void;
+  onGuestDeleted?: () => void;
 }
 
 const formatINR = (val?: number | null) =>
   val == null ? '—' : `₹${Math.round(Number(val)).toLocaleString('en-IN')}`;
 
-export default function GuestsPage({ isAdmin = false, onNewBookingForGuest }: GuestsPageProps) {
+export default function GuestsPage({ isAdmin = false, onNewBookingForGuest, onGuestDeleted }: GuestsPageProps) {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -51,6 +54,27 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest }: Gu
   const [editLang, setEditLang] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [guestToDelete, setGuestToDelete] = useState<{ id: number; fullName: string; stays: number } | null>(null);
+  const [isDeletingGuest, setIsDeletingGuest] = useState(false);
+
+  const handleConfirmDeleteGuest = async () => {
+    if (!guestToDelete || !isAdmin) return;
+    setIsDeletingGuest(true);
+    setError(null);
+    try {
+      await deleteGuest(guestToDelete.id);
+      if (selectedProfile?.id === guestToDelete.id) {
+        setSelectedProfile(null);
+      }
+      setGuestToDelete(null);
+      await loadGuests();
+      onGuestDeleted?.();
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete guest data.');
+    } finally {
+      setIsDeletingGuest(false);
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -180,6 +204,7 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest }: Gu
                   {isAdmin && <th className="px-4 py-3 text-right">Lifetime Paid</th>}
                   <th className="px-4 py-3">Last / Next Stay</th>
                   <th className="px-4 py-3">Tags</th>
+                  {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -232,6 +257,21 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest }: Gu
                         ))}
                       </div>
                     </td>
+                    {isAdmin && (
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setGuestToDelete({ id: g.id, fullName: g.fullName || 'Guest', stays: g.stays });
+                          }}
+                          title="Delete guest data"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -415,6 +455,20 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest }: Gu
                     >
                       <Save size={15} /> {isSavingProfile ? 'Saving...' : 'Save Guest Profile'}
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGuestToDelete({
+                          id: selectedProfile.id,
+                          fullName: selectedProfile.fullName || 'Guest',
+                          stays: selectedProfile.stays,
+                        })
+                      }
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-semibold transition"
+                    >
+                      <Trash2 size={15} /> Delete Guest Data
+                    </button>
                   </form>
                 )}
 
@@ -454,6 +508,53 @@ export default function GuestsPage({ isAdmin = false, onNewBookingForGuest }: Gu
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Delete Guest Confirmation Modal */}
+      {isAdmin && guestToDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+          onClick={() => !isDeletingGuest && setGuestToDelete(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-rose-100 text-rose-600 shrink-0">
+                <Trash2 size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Delete Guest Data?</h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  This will permanently delete <b>{guestToDelete.fullName}</b>
+                  {guestToDelete.stays > 0
+                    ? ` along with ${guestToDelete.stays} linked booking(s), payments, and ID registrations`
+                    : ' and all associated profile records'}
+                  . This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isDeletingGuest}
+                onClick={() => setGuestToDelete(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingGuest}
+                onClick={handleConfirmDeleteGuest}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {isDeletingGuest ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
           </div>
         </div>
       )}
