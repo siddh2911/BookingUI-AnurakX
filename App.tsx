@@ -1481,12 +1481,12 @@ export default function App() {
   const bookingsRef = useRef(bookings);
   bookingsRef.current = bookings;
 
-  const updateBookingStatus = useCallback(async (bookingId: string, status: BookingStatus) => {
+  const updateBookingStatus = useCallback(async (bookingId: string, status: BookingStatus, allowOverride = false) => {
     if (!isAdmin) {
       throw new Error("Access Denied: You do not have permission to update booking statuses.");
     }
     const response = await fetch(`${API_BASE_URL}/bookings/${encodeURIComponent(bookingId)}/status`, {
-      method: 'PUT', headers: csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ status }),
+      method: 'PUT', headers: csrfHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ status, allowOverride }),
       redirect: 'manual',
       credentials: 'include'
     });
@@ -1594,7 +1594,8 @@ export default function App() {
       });
     }, [bookings, bookingFilter]),
     rooms, bookingFilter, setBookingFilter, onOpenNewBooking: handleOpenNewBooking,
-    onUpdateStatus: updateBookingStatus, onEditBooking: handleEditBooking,
+    onUpdateStatus: (bookingId: string, status: BookingStatus) => updateBookingStatus(bookingId, status, true),
+    onEditBooking: handleEditBooking,
     onAddPayment: async (booking: Booking) => { setSelectedBooking(booking); await fetchBookingPayments(booking.id); setIsPaymentModalOpen(true); },
     onDeleteBooking: handleDeleteBooking
   };

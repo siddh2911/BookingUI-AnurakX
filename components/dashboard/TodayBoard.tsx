@@ -1152,20 +1152,35 @@ const TodayBoard: React.FC<TodayBoardProps> = ({
                             )
                           )}
 
-                          {/* Check Out */}
+                          {/* Check Out — only active on or after the guest's check-out day on Dashboard */}
                           {isAdmin &&
                             (effStatus === BookingStatus.CHECKED_IN ||
                               (activeTab === 'departures' && effStatus === BookingStatus.CONFIRMED)) &&
-                            onUpdateStatus && (
-                              <button
-                                type="button"
-                                onClick={() => triggerOptimisticStatus(booking, BookingStatus.CHECKED_OUT)}
-                                className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 active:scale-95 transition shadow-sm"
-                              >
-                                <LogOut size={13} />
-                                Check out
-                              </button>
-                            )}
+                            onUpdateStatus && (() => {
+                              const isCheckoutDay = booking.checkOutDate <= today;
+                              return (
+                                <button
+                                  type="button"
+                                  disabled={!isCheckoutDay}
+                                  title={
+                                    isCheckoutDay
+                                      ? 'Check out guest'
+                                      : `Check-out activates on ${booking.checkOutDate} (override anytime in Bookings tab)`
+                                  }
+                                  onClick={() => isCheckoutDay && triggerOptimisticStatus(booking, BookingStatus.CHECKED_OUT)}
+                                  className={`min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition ${
+                                    isCheckoutDay
+                                      ? 'bg-slate-900 text-white hover:bg-slate-800 active:scale-95 shadow-sm'
+                                      : night
+                                        ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                                        : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                                  }`}
+                                >
+                                  <LogOut size={13} />
+                                  Check out
+                                </button>
+                              );
+                            })()}
 
                           {/* Review Request */}
                           {onSendReviewRequest &&
