@@ -8,10 +8,14 @@ import { GangaAirConditions } from '../../services/gangaAirApi';
 interface TvBooking {
   id: string;
   guestFirstName: string;
+  guestFullName?: string;
   guestLanguage?: string;
   status?: string;
   checkIn: string;  // yyyy-MM-dd
   checkout: string; // yyyy-MM-dd
+  nights?: number;
+  bookingSource?: string;
+  isVip?: boolean;
 }
 
 interface TvTranslatedFields {
@@ -304,6 +308,7 @@ function resolvePhotoUrl(payload: TvPayload, mode: ScreenMode): string {
 const TvDisplayPage: React.FC = () => {
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const directRoom = params.get('room') || params.get('roomNumber') || '';
+  const cacheKey = directRoom ? `${LS_CACHE}_${directRoom}` : LS_CACHE;
 
   const [scale, setScale] = useState(1);
   const [now, setNow] = useState(() => new Date());
@@ -319,7 +324,7 @@ const TvDisplayPage: React.FC = () => {
   const [pairStatus, setPairStatus] = useState<string>('Connecting…');
   const [payload, setPayload] = useState<TvPayload>(() => {
     try {
-      const cached = localStorage.getItem(LS_CACHE);
+      const cached = localStorage.getItem(cacheKey);
       if (cached) return JSON.parse(cached);
     } catch { /* ignore */ }
     return OFFLINE_DEFAULT;
@@ -523,7 +528,7 @@ const TvDisplayPage: React.FC = () => {
             return;
           }
           localStorage.removeItem(LS_TOKEN);
-          localStorage.removeItem(LS_CACHE);
+          localStorage.removeItem(cacheKey);
           startPairing();
           return;
         }
@@ -535,7 +540,7 @@ const TvDisplayPage: React.FC = () => {
           lastPayloadJsonRef.current = nextJson;
           setPayload(data);
           if (!directRoom) {
-            try { localStorage.setItem(LS_CACHE, nextJson); } catch { /* ignore */ }
+            try { localStorage.setItem(cacheKey, nextJson); } catch { /* ignore */ }
           }
         }
         setView((prev) => (prev === 'welcome' ? prev : 'welcome'));
@@ -572,7 +577,7 @@ const TvDisplayPage: React.FC = () => {
   const [langOverride, setLangOverride] = useState<TvLanguage | null>(null);
   useEffect(() => {
     setLangOverride(null);
-  }, [defaultGuestLang]);
+  }, [defaultGuestLang, activeBooking?.id]);
 
   const secondaryLang: TvLanguage = defaultGuestLang !== 'en' ? defaultGuestLang : 'hi';
   const activeLang: TvLanguage = langOverride ?? defaultGuestLang;

@@ -56,6 +56,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   const [activeTab, setActiveTab] = useState<'weekly' | 'events' | 'matches' | 'news'>('weekly');
   const [newsTopicFilter, setNewsTopicFilter] = useState<string>('ALL');
   const [newsSearch, setNewsSearch] = useState<string>('');
+  const [newsSortOrder, setNewsSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [visibleNewsCount, setVisibleNewsCount] = useState<number>(15);
   const [localLoading, setLocalLoading] = useState<boolean>(!externalState);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -989,7 +990,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap gap-1.5">
-              {['ALL', 'SPORTS', 'NEAR_PROPERTY', 'SURGE', 'Near Badalalpur', 'TFC & Hastkala Sankul', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Concerts & Social', 'Weather & Traffic', 'Pilgrimage Circuit', 'Hindi Local'].map((pill) => (
+              {['ALL', 'NEAR_PROPERTY', 'SPORTS', 'SURGE', 'TFC & Hastkala Sankul', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Concerts & Social', 'Weather & Traffic', 'Pilgrimage Circuit', 'Hindi Local'].map((pill) => (
                 <button
                   key={pill}
                   type="button"
@@ -1025,29 +1026,59 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
                 </button>
               ))}
             </div>
-            <input
-              type="text"
-              value={newsSearch}
-              onChange={(e) => {
-                setNewsSearch(e.target.value);
-                setVisibleNewsCount(15);
-              }}
-              placeholder="Filter headlines..."
-              className={`px-3 py-1.5 rounded-xl border text-xs w-full sm:w-48 ${
-                night
-                  ? 'bg-slate-800 border-slate-700 text-white placeholder:text-slate-500'
-                  : 'bg-slate-50 border-slate-200 text-slate-800'
-              }`}
-            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setNewsSortOrder((o) => (o === 'newest' ? 'oldest' : 'newest'))}
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap transition ${
+                  night
+                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+                title="Toggle news sort order by date"
+              >
+                {newsSortOrder === 'newest' ? '↓ Newest first' : '↑ Oldest first'}
+              </button>
+              <input
+                type="text"
+                value={newsSearch}
+                onChange={(e) => {
+                  setNewsSearch(e.target.value);
+                  setVisibleNewsCount(15);
+                }}
+                placeholder="Filter headlines..."
+                className={`px-3 py-1.5 rounded-xl border text-xs w-full sm:w-48 ${
+                  night
+                    ? 'bg-slate-800 border-slate-700 text-white placeholder:text-slate-500'
+                    : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              />
+            </div>
           </div>
 
           <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
             {(() => {
               const parseNewsTime = (raw?: string): number => {
                 if (!raw) return 0;
-                const normalized = raw.trim().replace(/\s+IST$/i, ' +0530');
+                const normalized = raw
+                  .trim()
+                  .replace(/\s+IST$/i, ' +0530')
+                  .replace(/\s+GMT([+-]\d{2}:?\d{2})$/i, ' $1');
                 const ts = Date.parse(normalized);
                 return Number.isNaN(ts) ? 0 : ts;
+              };
+              const formatNewsDate = (raw?: string): string => {
+                const ts = parseNewsTime(raw);
+                if (!ts) return raw || '';
+                return new Date(ts).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: true,
+                  timeZone: 'Asia/Kolkata',
+                });
               };
               const q = newsSearch.trim().toLowerCase();
               const filtered = (data?.newsFeed || [])
@@ -1066,7 +1097,11 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
                   }
                   return true;
                 })
-                .sort((a: any, b: any) => parseNewsTime(b.publishedAt) - parseNewsTime(a.publishedAt));
+                .sort((a: any, b: any) => {
+                  const ta = parseNewsTime(a.publishedAt);
+                  const tb = parseNewsTime(b.publishedAt);
+                  return newsSortOrder === 'newest' ? tb - ta : ta - tb;
+                });
               if (filtered.length === 0) {
                 return (
                   <div className="py-12 text-center text-sm text-slate-400">
@@ -1120,7 +1155,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
                             {item.title}
                           </p>
                           {item.publishedAt && (
-                            <p className="text-[11px] text-slate-400 mt-1">{item.publishedAt}</p>
+                            <p className="text-[11px] text-slate-400 mt-1">{formatNewsDate(item.publishedAt)}</p>
                           )}
                         </div>
                         <ExternalLink size={15} className="shrink-0 text-slate-400 group-hover:text-blue-600 mt-1" />
