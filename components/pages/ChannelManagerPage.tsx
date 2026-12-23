@@ -164,6 +164,7 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
                             });
                             if (previewRes.conflicts.length > 0 || previewRes.ready.length > 0) {
                                 setPreview(previewRes);
+                                setSelectedReadyUids(new Set(previewRes.ready.map((r) => r.uid)));
                                 setSelectedOverrideUids(new Set());
                                 setSyncStatus('confirm_override');
                             } else {
@@ -670,11 +671,10 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
                                                 setImportSource(platform.id);
                                                 setErrorMessage('');
                                             }}
-                                            className={`px-3 py-1.5 text-xs rounded-lg border font-semibold transition-all ${
-                                                active
+                                            className={`px-3 py-1.5 text-xs rounded-lg border font-semibold transition-all ${active
                                                     ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
                                                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300'
-                                            }`}
+                                                }`}
                                         >
                                             {platform.label}
                                         </button>
@@ -802,11 +802,10 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                         <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
-                                bridgeOnline
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${bridgeOnline
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                     : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}
+                                }`}
                         >
                             <span className={`w-2 h-2 rounded-full ${bridgeOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
                             {bridgeOnline ? 'Extractor Service Ready' : 'Extractor Service Offline'}
@@ -867,7 +866,7 @@ const ChannelManagerPage: React.FC<ChannelManagerPageProps> = ({ rooms, bookings
                                 First-time setup on srv1225912 (if /opt/myapp/airbnb-bridge is not installed yet)
                             </summary>
                             <pre className="mt-2 p-2.5 rounded-lg bg-slate-900 text-slate-200 overflow-x-auto leading-relaxed">
-{`cd /opt/myapp/airbnb-bridge
+                                {`cd /opt/myapp/airbnb-bridge
 npm install
 npx playwright-core install chromium
 npx playwright-core install-deps chromium
@@ -1044,16 +1043,13 @@ curl -s http://127.0.0.1:4321/health`}
 
             {/* EXPLICIT IMPORT & DATE OVERRIDE CONFIRMATION PANEL */}
             {syncStatus === 'confirm_override' && preview && (
-                <div className={`bg-white rounded-2xl shadow-md border-2 overflow-hidden animate-in fade-in duration-300 ${
-                    preview.conflicts.length > 0 ? 'border-amber-300' : 'border-emerald-300'
-                }`}>
-                    <div className={`p-5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        preview.conflicts.length > 0 ? 'bg-amber-50/90 border-amber-200' : 'bg-emerald-50/90 border-emerald-200'
+                <div className={`bg-white rounded-2xl shadow-md border-2 overflow-hidden animate-in fade-in duration-300 ${preview.conflicts.length > 0 ? 'border-amber-300' : 'border-emerald-300'
                     }`}>
+                    <div className={`p-5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${preview.conflicts.length > 0 ? 'bg-amber-50/90 border-amber-200' : 'bg-emerald-50/90 border-emerald-200'
+                        }`}>
                         <div className="flex items-start gap-3">
-                            <div className={`p-2.5 rounded-xl shrink-0 ${
-                                preview.conflicts.length > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
-                            }`}>
+                            <div className={`p-2.5 rounded-xl shrink-0 ${preview.conflicts.length > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+                                }`}>
                                 {preview.conflicts.length > 0 ? <ShieldAlert size={22} /> : <CheckCircle2 size={22} />}
                             </div>
                             <div>
@@ -1112,11 +1108,10 @@ curl -s http://127.0.0.1:4321/health`}
                                         return (
                                             <label
                                                 key={item.uid}
-                                                className={`p-3 rounded-xl border text-xs flex items-start gap-3 cursor-pointer transition-colors ${
-                                                    isSelected
+                                                className={`p-3 rounded-xl border text-xs flex items-start gap-3 cursor-pointer transition-colors ${isSelected
                                                         ? 'bg-white border-emerald-300 shadow-xs'
                                                         : 'bg-slate-50/70 border-slate-200 opacity-60 hover:opacity-90'
-                                                }`}
+                                                    }`}
                                             >
                                                 <input
                                                     type="checkbox"
@@ -1180,11 +1175,10 @@ curl -s http://127.0.0.1:4321/health`}
                                                 onClick={() => {
                                                     if (useIncoming) toggleOverrideUid(conflict.uid);
                                                 }}
-                                                className={`text-left p-3.5 rounded-xl border-2 transition-all space-y-2 ${
-                                                    !useIncoming
+                                                className={`text-left p-3.5 rounded-xl border-2 transition-all space-y-2 ${!useIncoming
                                                         ? 'bg-blue-50/70 border-blue-500 shadow-xs'
                                                         : 'bg-slate-50/70 border-slate-200 opacity-65 hover:opacity-95'
-                                                }`}
+                                                    }`}
                                             >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-blue-700">
@@ -1221,11 +1215,10 @@ curl -s http://127.0.0.1:4321/health`}
                                                 onClick={() => {
                                                     if (!useIncoming) toggleOverrideUid(conflict.uid);
                                                 }}
-                                                className={`text-left p-3.5 rounded-xl border-2 transition-all space-y-1.5 ${
-                                                    useIncoming
+                                                className={`text-left p-3.5 rounded-xl border-2 transition-all space-y-1.5 ${useIncoming
                                                         ? 'bg-emerald-50/80 border-emerald-500 shadow-xs'
                                                         : 'bg-slate-50/70 border-slate-200 opacity-65 hover:opacity-95'
-                                                }`}
+                                                    }`}
                                             >
                                                 <div className="flex items-center justify-between gap-2">
                                                     <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-emerald-700">
