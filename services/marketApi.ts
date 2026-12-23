@@ -1,7 +1,11 @@
 import { API_BASE_URL } from '../constants/api';
 import { csrfHeaders } from './csrf';
 
+export type FestivalDateStatus = 'VERIFIED' | 'MISMATCH' | 'UNCHECKED';
+
 export interface VaranasiUpcomingEvent {
+  festivalKey?: string;
+  festivalYear?: number;
   name: string;
   startDate: string;
   endDate: string;
@@ -10,6 +14,8 @@ export interface VaranasiUpcomingEvent {
   impactLevel: 'EXTREME' | 'HIGH' | 'MEDIUM' | string;
   suggestedBoostPct: number;
   pricingTip: string;
+  dateStatus?: FestivalDateStatus;
+  icsDate?: string | null;
 }
 
 export interface VaranasiNewsItem {
@@ -69,6 +75,31 @@ export const updateRoomNightlyPrice = async (
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.message || `Failed to update room rate (HTTP ${res.status})`);
+  }
+  return res.json();
+};
+
+export const saveFestivalDateOverride = async (
+  festivalKey: string,
+  year: number,
+  startDate: string,
+  endDate: string
+): Promise<{
+  festivalKey: string;
+  year: number;
+  startDate: string;
+  endDate: string;
+  dateStatus: FestivalDateStatus;
+}> => {
+  const res = await fetch(`${API_BASE_URL}/api/market/festival-override`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+    body: JSON.stringify({ festivalKey, year, startDate, endDate }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || `Failed to save festival date override (HTTP ${res.status})`);
   }
   return res.json();
 };

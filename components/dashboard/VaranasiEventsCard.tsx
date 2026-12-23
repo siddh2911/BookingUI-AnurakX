@@ -11,13 +11,18 @@ import {
   Check,
   MapPin,
   X,
+  AlertTriangle,
+  ShieldCheck,
+  Pencil,
 } from 'lucide-react';
 import { Room } from '../../types';
 import { useTheme } from '../../hooks/useTheme';
 import {
   VaranasiEventsResponse,
+  VaranasiUpcomingEvent,
   getVaranasiEvents,
   updateRoomNightlyPrice,
+  saveFestivalDateOverride,
 } from '../../services/marketApi';
 import { UseVaranasiEventsResult } from '../../hooks/useVaranasiEvents';
 
@@ -56,6 +61,39 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   const [newPrice, setNewPrice] = useState<string>('');
   const [isSavingRate, setIsSavingRate] = useState<boolean>(false);
   const [rateFeedback, setRateFeedback] = useState<string | null>(null);
+
+  // Festival date override state
+  const [editingFestivalId, setEditingFestivalId] = useState<string | null>(null);
+  const [editStartDate, setEditStartDate] = useState<string>('');
+  const [editEndDate, setEditEndDate] = useState<string>('');
+  const [isSavingOverride, setIsSavingOverride] = useState<boolean>(false);
+
+  const openFestivalDateEditor = (ev: VaranasiUpcomingEvent) => {
+    if (!ev.festivalKey || !ev.festivalYear) return;
+    setEditingFestivalId(`${ev.festivalKey}:${ev.festivalYear}`);
+    setEditStartDate(ev.startDate);
+    setEditEndDate(ev.endDate);
+    setError(null);
+  };
+
+  const handleSaveFestivalOverride = async (ev: VaranasiUpcomingEvent) => {
+    if (!ev.festivalKey || !ev.festivalYear) return;
+    if (!editStartDate || !editEndDate || editEndDate < editStartDate) {
+      setError('End date must be on or after start date.');
+      return;
+    }
+    setIsSavingOverride(true);
+    setError(null);
+    try {
+      await saveFestivalDateOverride(ev.festivalKey, ev.festivalYear, editStartDate, editEndDate);
+      setEditingFestivalId(null);
+      await loadData(false);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save festival date.');
+    } finally {
+      setIsSavingOverride(false);
+    }
+  };
 
   const loadData = useCallback(async (forceRefresh = false) => {
     if (externalState) {
@@ -439,53 +477,153 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
         </div>
       ) : activeTab === 'events' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {(data?.upcomingEvents || []).map((ev, idx) => (
-            <div
-              key={idx}
-              className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
-                night ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50/70 border-slate-200/70'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                      ev.impactLevel === 'EXTREME'
-                        ? 'bg-rose-100 text-rose-700 border border-rose-200'
-                        : ev.impactLevel === 'HIGH'
-                          ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                          : 'bg-blue-100 text-blue-700 border border-blue-200'
-                    }`}
-                  >
-                    {ev.impactLevel} · +{ev.suggestedBoostPct}%
-                  </span>
-                  <span className="text-[11px] font-bold text-slate-500">
-                    {ev.ongoing ? 'Happening Now' : ev.daysAway === 0 ? 'Today' : `In ${ev.daysAway}d`}
-                  </span>
+          {(data?.upcomingEvents || []).map((ev, idx) => {
+            const isMismatch = ev.dateStatus === 'MISMATCH';
+            const festivalId = ev.festivalKey && ev.festivalYear ? `${ev.festivalKey}:${ev.festivalYear}` : null;
+            const isEditingDate = festivalId !== null && editingFestivalId === festivalId;
+
+            return (
+              <div
+                key={festivalId || idx}
+                className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                  isMismatch
+                    ? night
+                      ? 'bg-rose-950/30 border-rose-500/50'
+                      : 'bg-rose-50/60 border-rose-300'
+                    : night
+                      ? 'bg-slate-800/60 border-slate-700'
+                      : 'bg-slate-50/70 border-slate-200/70'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                        ev.impactLevel === 'EXTREME'
+                          ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                          : ev.impactLevel === 'HIGH'
+                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                            : 'bg-blue-100 text-blue-700 border border-blue-200'
+                      }`}
+                    >
+                      {ev.impactLevel} · +{ev.suggestedBoostPct}%
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {isMismatch && (
+                        <span
+                          title={ev.icsDate ? `Calendar feed reports ${ev.icsDate}` : 'Date differs from public calendar feed'}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white"
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          Date mismatch: check
+                        </span>
+                      )}
+                      {ev.dateStatus === 'VERIFIED' && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                          <ShieldCheck className="w-3 h-3" />
+                          Verified
+                        </span>
+                      )}
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {ev.ongoing ? 'Happening Now' : ev.daysAway === 0 ? 'Today' : `In ${ev.daysAway}d`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <h3 className={`font-bold text-sm ${night ? 'text-white' : 'text-slate-900'}`}>
+                    {ev.name}
+                  </h3>
+                  <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                    {ev.startDate} → {ev.endDate}
+                  </p>
+                  {isMismatch && ev.icsDate && (
+                    <p className="text-[11px] font-semibold text-rose-600 mt-1">
+                      Calendar feed reports {ev.icsDate} — confirm or correct before applying surge.
+                    </p>
+                  )}
+                  <p className={`text-xs mt-2 leading-relaxed ${night ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {ev.pricingTip}
+                  </p>
+
+                  {isAdmin && isEditingDate && (
+                    <div className={`mt-3 p-2.5 rounded-lg border space-y-2 ${night ? 'bg-slate-900/80 border-slate-700' : 'bg-white border-slate-200'}`}>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="text-[10px] font-semibold text-slate-500 flex flex-col gap-0.5">
+                          Start date
+                          <input
+                            type="date"
+                            value={editStartDate}
+                            onChange={(e) => setEditStartDate(e.target.value)}
+                            className={`px-2 py-1 rounded border text-xs ${night ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                          />
+                        </label>
+                        <label className="text-[10px] font-semibold text-slate-500 flex flex-col gap-0.5">
+                          End date
+                          <input
+                            type="date"
+                            value={editEndDate}
+                            onChange={(e) => setEditEndDate(e.target.value)}
+                            className={`px-2 py-1 rounded border text-xs ${night ? 'bg-slate-800 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                          />
+                        </label>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isSavingOverride}
+                          onClick={() => handleSaveFestivalOverride(ev)}
+                          className="flex-1 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-bold hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {isSavingOverride ? 'Saving…' : 'Confirm & Verify'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSavingOverride}
+                          onClick={() => setEditingFestivalId(null)}
+                          className="px-2.5 py-1 rounded-md border border-slate-300 text-slate-600 text-[11px] font-semibold hover:bg-slate-100"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <h3 className={`font-bold text-sm ${night ? 'text-white' : 'text-slate-900'}`}>
-                  {ev.name}
-                </h3>
-                <p className="text-[11px] font-mono text-slate-400 mt-0.5">
-                  {ev.startDate} → {ev.endDate}
-                </p>
-                <p className={`text-xs mt-2 leading-relaxed ${night ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {ev.pricingTip}
-                </p>
+                {isAdmin && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isMismatch}
+                      title={isMismatch ? 'Confirm or correct the festival date before applying surge' : undefined}
+                      onClick={() => openQuickAdjust(ev.suggestedBoostPct)}
+                      className={`flex-1 py-1.5 rounded-lg border text-xs font-bold transition ${
+                        isMismatch
+                          ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-900 hover:text-white'
+                      }`}
+                    >
+                      Apply +{ev.suggestedBoostPct}% Surge Rate
+                    </button>
+                    {festivalId && !isEditingDate && (
+                      <button
+                        type="button"
+                        onClick={() => openFestivalDateEditor(ev)}
+                        title="Confirm or correct festival date"
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition ${
+                          isMismatch
+                            ? 'border-rose-300 bg-rose-600 text-white hover:bg-rose-700'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Pencil className="w-3 h-3" />
+                        {isMismatch ? 'Fix Date' : ''}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => openQuickAdjust(ev.suggestedBoostPct)}
-                  className="w-full py-1.5 rounded-lg border border-slate-200 bg-white text-slate-800 text-xs font-bold hover:bg-slate-900 hover:text-white transition"
-                >
-                  Apply +{ev.suggestedBoostPct}% Surge Rate
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="space-y-3">
