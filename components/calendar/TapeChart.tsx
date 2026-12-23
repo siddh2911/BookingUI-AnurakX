@@ -34,12 +34,14 @@ import {
 import PlatformIcon from '../common/PlatformIcon';
 import DatePicker from '../ui/DatePicker';
 import { useTheme } from '../../hooks/useTheme';
+import { DemandEvent } from '../../services/marketApi';
 
 type ViewDays = 7 | 14 | 30;
 
 export interface TapeChartProps {
   rooms: Room[];
   bookings: Booking[];
+  demandEvents?: DemandEvent[];
   isAdmin?: boolean;
   isRevenueVisible?: boolean;
   isLoading?: boolean;
@@ -364,6 +366,7 @@ const BookingBar = React.memo<BookingBarProps>(({
 export default function TapeChart({
   rooms,
   bookings,
+  demandEvents = [],
   isAdmin = true,
   isRevenueVisible = true,
   isLoading = false,
@@ -1291,6 +1294,13 @@ export default function TapeChart({
                   const ymd = formatYmd(date);
                   const todayFlag = ymd === todayKey;
                   const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+                  const matchEventsForDay = demandEvents.filter(
+                    (ev) => ev.kind === 'SPORTS' && ev.startsAt <= ymd && ev.endsAt >= ymd
+                  );
+                  const hasConfirmedMatch = matchEventsForDay.some((ev) => ev.confidence === 'CONFIRMED');
+                  const matchTooltip = matchEventsForDay
+                    .map((ev) => `${ev.title}${ev.venue ? ` (${ev.venue})` : ''} [${ev.confidence}]`)
+                    .join(' · ');
                   return (
                     <div
                       key={ymd}
@@ -1335,6 +1345,21 @@ export default function TapeChart({
                       >
                         {date.getDate()}
                       </div>
+                      {matchEventsForDay.length > 0 && (
+                        <div
+                          title={matchTooltip}
+                          className={`mt-1 inline-flex items-center justify-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold leading-none ${
+                            hasConfirmedMatch
+                              ? 'bg-emerald-600 text-white'
+                              : night
+                                ? 'bg-amber-950/70 text-amber-300 border border-dashed border-amber-500/60'
+                                : 'bg-amber-50 text-amber-800 border border-dashed border-amber-400'
+                          }`}
+                        >
+                          <span>🏏</span>
+                          <span className="hidden sm:inline">{hasConfirmedMatch ? 'Match' : 'Watch'}</span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

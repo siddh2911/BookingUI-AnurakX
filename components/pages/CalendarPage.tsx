@@ -1,9 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import TapeChart from '../calendar/TapeChart';
 import CalendarBookingDrawer from '../calendar/CalendarBookingDrawer';
 import { Room, Booking, BookingStatus } from '../../types';
 import { useTheme } from '../../hooks/useTheme';
+import { DemandEvent, getDemandEvents } from '../../services/marketApi';
 
 interface CalendarPageProps {
   calendarProps: {
@@ -45,6 +46,20 @@ export default function CalendarPage({ calendarProps }: CalendarPageProps) {
     bookingId: string;
     hasConflict: boolean;
   } | null>(null);
+
+  const [demandEvents, setDemandEvents] = useState<DemandEvent[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    getDemandEvents()
+      .then((rows) => {
+        if (active && Array.isArray(rows)) setDemandEvents(rows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Always resolve the freshest booking object from state so status/payment updates reflect immediately
   const activeDrawerBooking = useMemo(() => {
@@ -119,6 +134,7 @@ export default function CalendarPage({ calendarProps }: CalendarPageProps) {
       <TapeChart
         rooms={rooms}
         bookings={bookings}
+        demandEvents={demandEvents}
         isAdmin={isAdmin}
         isRevenueVisible={isRevenueVisible}
         isLoading={isLoading}

@@ -14,15 +14,25 @@ import {
   AlertTriangle,
   ShieldCheck,
   Pencil,
+  Trophy,
+  Plus,
+  Trash2,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { Room } from '../../types';
 import { useTheme } from '../../hooks/useTheme';
 import {
   VaranasiEventsResponse,
   VaranasiUpcomingEvent,
+  DemandEvent,
+  DemandEventChecklist,
   getVaranasiEvents,
   updateRoomNightlyPrice,
   saveFestivalDateOverride,
+  createDemandEvent,
+  updateDemandEvent,
+  deleteDemandEvent,
 } from '../../services/marketApi';
 import { UseVaranasiEventsResult } from '../../hooks/useVaranasiEvents';
 
@@ -43,7 +53,7 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   const night = theme === 'night';
 
   const [localData, setLocalData] = useState<VaranasiEventsResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<'weekly' | 'events' | 'news'>('weekly');
+  const [activeTab, setActiveTab] = useState<'weekly' | 'events' | 'matches' | 'news'>('weekly');
   const [newsTopicFilter, setNewsTopicFilter] = useState<string>('ALL');
   const [newsSearch, setNewsSearch] = useState<string>('');
   const [visibleNewsCount, setVisibleNewsCount] = useState<number>(15);
@@ -67,6 +77,84 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
   const [editStartDate, setEditStartDate] = useState<string>('');
   const [editEndDate, setEditEndDate] = useState<string>('');
   const [isSavingOverride, setIsSavingOverride] = useState<boolean>(false);
+
+  // Match-day / DemandEvent form state
+  const [showAddMatchForm, setShowAddMatchForm] = useState<boolean>(false);
+  const [matchTitle, setMatchTitle] = useState<string>('');
+  const [matchStartsAt, setMatchStartsAt] = useState<string>('');
+  const [matchEndsAt, setMatchEndsAt] = useState<string>('');
+  const [matchVenue, setMatchVenue] = useState<string>('Ganjari International Cricket Stadium, Varanasi');
+  const [matchConfidence, setMatchConfidence] = useState<'RUMOURED' | 'CONFIRMED'>('RUMOURED');
+  const [matchBoostPct, setMatchBoostPct] = useState<string>('30');
+  const [matchSourceUrl, setMatchSourceUrl] = useState<string>('');
+  const [isSavingMatch, setIsSavingMatch] = useState<boolean>(false);
+
+  const handleCreateMatchEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!matchTitle.trim() || !matchStartsAt) {
+      setError('Enter a match title and start date.');
+      return;
+    }
+    setIsSavingMatch(true);
+    setError(null);
+    try {
+      await createDemandEvent({
+        kind: 'SPORTS',
+        title: matchTitle.trim(),
+        startsAt: matchStartsAt,
+        endsAt: matchEndsAt || matchStartsAt,
+        venue: matchVenue.trim() || undefined,
+        confidence: matchConfidence,
+        boostPct: Number(matchBoostPct) || 25,
+        sourceUrl: matchSourceUrl.trim() || undefined,
+      });
+      setShowAddMatchForm(false);
+      setMatchTitle('');
+      setMatchStartsAt('');
+      setMatchEndsAt('');
+      setMatchSourceUrl('');
+      setMatchConfidence('RUMOURED');
+      await loadData(false);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to save match-day event.');
+    } finally {
+      setIsSavingMatch(false);
+    }
+  };
+
+  const handleConfirmMatch = async (ev: DemandEvent) => {
+    setError(null);
+    try {
+      await updateDemandEvent(ev.id, { confidence: 'CONFIRMED' });
+      await loadData(false);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to confirm match event.');
+    }
+  };
+
+  const handleToggleChecklist = async (ev: DemandEvent, key: keyof DemandEventChecklist) => {
+    setError(null);
+    const nextChecklist: DemandEventChecklist = {
+      ...ev.checklist,
+      [key]: !ev.checklist[key],
+    };
+    try {
+      await updateDemandEvent(ev.id, { checklist: nextChecklist });
+      await loadData(false);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to update match-day checklist.');
+    }
+  };
+
+  const handleDeleteMatch = async (ev: DemandEvent) => {
+    setError(null);
+    try {
+      await deleteDemandEvent(ev.id);
+      await loadData(false);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete match event.');
+    }
+  };
 
   const openFestivalDateEditor = (ev: VaranasiUpcomingEvent) => {
     if (!ev.festivalKey || !ev.festivalYear) return;
@@ -171,6 +259,8 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
     (n) => n.demandSignal === 'HIGH_SURGE' || n.demandSignal === 'MODERATE_DEMAND'
   ).length;
   const nearPropertyCount = (data?.newsFeed || []).filter((n: any) => Boolean(n.nearProperty)).length;
+  const sportsNewsCount = (data?.newsFeed || []).filter((n) => n.category === 'SPORTS').length;
+  const demandEvents = data?.demandEvents || [];
 
   return (
     <div
@@ -231,6 +321,19 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
               }`}
             >
               <Calendar size={13} /> Peak Dates ({data?.upcomingEvents?.length || 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('matches')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition ${
+                activeTab === 'matches'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : night
+                    ? 'text-slate-400 hover:text-white'
+                    : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Trophy size={13} /> Match Days ({demandEvents.length})
             </button>
             <button
               type="button"
@@ -625,11 +728,268 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
             );
           })}
         </div>
+      ) : activeTab === 'matches' ? (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className={`text-sm font-bold ${night ? 'text-white' : 'text-slate-900'}`}>
+                Ganjari Stadium &amp; Match-Day Watchlist
+              </h3>
+              <p className="text-xs text-slate-500">
+                Track rumoured or confirmed cricket fixtures. Only CONFIRMED fixtures enable price suggestions, the Match-Day Kit checklist, and the public website block.
+              </p>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowAddMatchForm((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 shrink-0"
+              >
+                <Plus size={13} /> {showAddMatchForm ? 'Close' : 'Add Fixture'}
+              </button>
+            )}
+          </div>
+
+          {isAdmin && showAddMatchForm && (
+            <form
+              onSubmit={handleCreateMatchEvent}
+              className={`p-4 rounded-xl border space-y-3 ${
+                night ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <label className="text-[11px] font-semibold text-slate-500 flex flex-col gap-1 sm:col-span-2">
+                  Fixture title (plain wording for guests)
+                  <input
+                    type="text"
+                    required
+                    value={matchTitle}
+                    onChange={(e) => setMatchTitle(e.target.value)}
+                    placeholder="e.g. Cricket weekend at Ganjari Stadium"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-slate-500 flex flex-col gap-1">
+                  Start date
+                  <input
+                    type="date"
+                    required
+                    value={matchStartsAt}
+                    onChange={(e) => {
+                      setMatchStartsAt(e.target.value);
+                      if (!matchEndsAt) setMatchEndsAt(e.target.value);
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-slate-500 flex flex-col gap-1">
+                  End date
+                  <input
+                    type="date"
+                    value={matchEndsAt}
+                    onChange={(e) => setMatchEndsAt(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-slate-500 flex flex-col gap-1 sm:col-span-2">
+                  Venue
+                  <input
+                    type="text"
+                    value={matchVenue}
+                    onChange={(e) => setMatchVenue(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs"
+                  />
+                </label>
+                <label className="text-[11px] font-semibold text-slate-500 flex flex-col gap-1">
+                  Confidence
+                  <select
+                    value={matchConfidence}
+                    onChange={(e) => setMatchConfidence(e.target.value as 'RUMOURED' | 'CONFIRMED')}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs font-semibold"
+                  >
+                    <option value="RUMOURED">RUMOURED (Watchlist only)</option>
+                    <option value="CONFIRMED">CONFIRMED (Live &amp; pricing ready)</option>
+                  </select>
+                </label>
+                <label className="text-[11px] font-semibold text-slate-500 flex flex-col gap-1">
+                  Suggested boost (%)
+                  <input
+                    type="number"
+                    min="0"
+                    max="200"
+                    value={matchBoostPct}
+                    onChange={(e) => setMatchBoostPct(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+                <label className="text-[11px] font-semibold text-slate-500 flex flex-col gap-1 flex-1">
+                  Source URL (optional)
+                  <input
+                    type="url"
+                    value={matchSourceUrl}
+                    onChange={(e) => setMatchSourceUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 text-xs"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={isSavingMatch}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {isSavingMatch ? 'Saving…' : 'Save Fixture'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {demandEvents.length === 0 ? (
+            <div className={`p-8 rounded-xl border border-dashed text-center ${night ? 'border-slate-700 text-slate-400' : 'border-slate-200 text-slate-500'}`}>
+              <p className="text-sm font-semibold">No cricket fixtures logged yet.</p>
+              <p className="text-xs mt-1">
+                Watch the <strong>Ganjari &amp; Cricket</strong> filter in City News, or add a rumoured fixture to pin it on the TapeChart.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {demandEvents.map((ev) => {
+                const isConfirmed = ev.confidence === 'CONFIRMED';
+                const kitItems: Array<{ key: keyof DemandEventChecklist; label: string }> = [
+                  { key: 'priceReview', label: 'Price review completed' },
+                  { key: 'cabBooking', label: 'Shared cab / group transport to Ganjari ready' },
+                  { key: 'lateThali', label: 'Late thali / post-match dinner prepped' },
+                  { key: 'quietHours', label: 'Late-return quiet-hours note prepared' },
+                ];
+                return (
+                  <div
+                    key={ev.id}
+                    className={`p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+                      isConfirmed
+                        ? night
+                          ? 'bg-emerald-950/25 border-emerald-500/40'
+                          : 'bg-emerald-50/50 border-emerald-200'
+                        : night
+                          ? 'bg-slate-800/60 border-dashed border-slate-600'
+                          : 'bg-slate-50/70 border-dashed border-slate-300'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                            isConfirmed
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-amber-100 text-amber-800 border border-amber-300'
+                          }`}
+                        >
+                          {isConfirmed ? `🏏 CONFIRMED · +${ev.boostPct}%` : '🏏 RUMOURED · WATCHLIST'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {ev.sourceUrl && (
+                            <a
+                              href={ev.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] font-semibold text-blue-600 hover:underline inline-flex items-center gap-0.5"
+                            >
+                              Source <ExternalLink size={11} />
+                            </a>
+                          )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMatch(ev)}
+                              title="Delete fixture"
+                              className="p-1 rounded text-slate-400 hover:text-rose-600"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <h4 className={`font-bold text-sm ${night ? 'text-white' : 'text-slate-900'}`}>
+                        {ev.title}
+                      </h4>
+                      <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                        {ev.startsAt} → {ev.endsAt}
+                        {ev.venue ? ` · ${ev.venue}` : ''}
+                      </p>
+
+                      {!isConfirmed ? (
+                        <p className="text-xs text-amber-700 mt-2">
+                          Rumoured only — pricing suggestions and the FrontPage cricket weekend block stay off until confirmed.
+                        </p>
+                      ) : (
+                        <div className={`mt-3 p-2.5 rounded-lg border ${night ? 'bg-slate-900/70 border-slate-700' : 'bg-white border-emerald-200/80'}`}>
+                          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 mb-1.5">
+                            Match-Day Kit Checklist
+                          </div>
+                          <div className="space-y-1.5">
+                            {kitItems.map((item) => {
+                              const checked = Boolean(ev.checklist?.[item.key]);
+                              return (
+                                <button
+                                  key={item.key}
+                                  type="button"
+                                  disabled={!isAdmin}
+                                  onClick={() => handleToggleChecklist(ev, item.key)}
+                                  className={`w-full flex items-center gap-2 text-left text-xs transition ${
+                                    checked
+                                      ? 'text-emerald-700 line-through opacity-75'
+                                      : night
+                                        ? 'text-slate-200'
+                                        : 'text-slate-700'
+                                  }`}
+                                >
+                                  {checked ? (
+                                    <CheckSquare size={14} className="text-emerald-600 shrink-0" />
+                                  ) : (
+                                    <Square size={14} className="text-slate-400 shrink-0" />
+                                  )}
+                                  <span>{item.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {isAdmin && (
+                      <div className="flex items-center gap-2">
+                        {isConfirmed ? (
+                          <button
+                            type="button"
+                            onClick={() => openQuickAdjust(ev.suggestedBoostPct)}
+                            className="flex-1 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition"
+                          >
+                            Apply +{ev.suggestedBoostPct}% Match-Day Rate
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmMatch(ev)}
+                            className="flex-1 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition"
+                          >
+                            Confirm Fixture (Enable Pricing &amp; Kit)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap gap-1.5">
-              {['ALL', 'NEAR_PROPERTY', 'SURGE', 'Near Badalalpur', 'TFC & Hastkala Sankul', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Concerts & Social', 'Weather & Traffic', 'Pilgrimage Circuit', 'Hindi Local'].map((pill) => (
+              {['ALL', 'SPORTS', 'NEAR_PROPERTY', 'SURGE', 'Near Badalalpur', 'TFC & Hastkala Sankul', 'Festivals & Events', 'Tourism & Travel', 'City & BHU', 'Concerts & Social', 'Weather & Traffic', 'Pilgrimage Circuit', 'Hindi Local'].map((pill) => (
                 <button
                   key={pill}
                   type="button"
@@ -640,22 +1000,28 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
                     newsTopicFilter === pill
                       ? 'bg-slate-900 text-white border-slate-900'
-                      : pill === 'NEAR_PROPERTY'
+                      : pill === 'SPORTS'
                         ? night
-                          ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40 hover:bg-emerald-900/60'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                        : night
-                          ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-indigo-950/60 text-indigo-300 border-indigo-500/40 hover:bg-indigo-900/60'
+                          : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                        : pill === 'NEAR_PROPERTY'
+                          ? night
+                            ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40 hover:bg-emerald-900/60'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                          : night
+                            ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
                   {pill === 'ALL'
                     ? `All (${data?.newsFeed?.length || 0})`
-                    : pill === 'NEAR_PROPERTY'
-                      ? `Near Badalalpur (${nearPropertyCount})`
-                      : pill === 'SURGE'
-                        ? `Surge Signals (${surgeNewsCount})`
-                        : pill}
+                    : pill === 'SPORTS'
+                      ? `🏏 Ganjari & Cricket (${sportsNewsCount})`
+                      : pill === 'NEAR_PROPERTY'
+                        ? `Near Badalalpur (${nearPropertyCount})`
+                        : pill === 'SURGE'
+                          ? `Surge Signals (${surgeNewsCount})`
+                          : pill}
                 </button>
               ))}
             </div>
@@ -679,7 +1045,9 @@ export const VaranasiEventsCard: React.FC<VaranasiEventsCardProps> = ({
             {(() => {
               const q = newsSearch.trim().toLowerCase();
               const filtered = (data?.newsFeed || []).filter((item: any) => {
-                if (newsTopicFilter === 'NEAR_PROPERTY') {
+                if (newsTopicFilter === 'SPORTS') {
+                  if (item.category !== 'SPORTS') return false;
+                } else if (newsTopicFilter === 'NEAR_PROPERTY') {
                   if (!item.nearProperty) return false;
                 } else if (newsTopicFilter === 'SURGE') {
                   if (item.demandSignal !== 'HIGH_SURGE' && item.demandSignal !== 'MODERATE_DEMAND') return false;

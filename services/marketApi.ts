@@ -23,9 +23,34 @@ export interface VaranasiNewsItem {
   link: string;
   source: string;
   topic?: string;
+  category?: 'SPORTS' | string;
   publishedAt: string;
   demandSignal: 'HIGH_SURGE' | 'MODERATE_DEMAND' | 'INFO' | string;
   suggestedBoostPct: number;
+  nearProperty?: boolean;
+}
+
+export interface DemandEventChecklist {
+  priceReview: boolean;
+  cabBooking: boolean;
+  lateThali: boolean;
+  quietHours: boolean;
+}
+
+export interface DemandEvent {
+  id: number;
+  kind: 'SPORTS' | 'FESTIVAL' | 'EXAM' | 'CRUISE' | 'CUSTOM' | string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  venue?: string | null;
+  confidence: 'RUMOURED' | 'CONFIRMED';
+  boostPct: number;
+  suggestedBoostPct: number;
+  canSuggestPrice: boolean;
+  sourceUrl?: string | null;
+  checklist: DemandEventChecklist;
+  updatedAt?: string | null;
 }
 
 export interface WeeklyVaranasiEvent {
@@ -48,6 +73,7 @@ export interface VaranasiEventsResponse {
   thisWeekEvents?: WeeklyVaranasiEvent[];
   nextWeekEvents?: WeeklyVaranasiEvent[];
   upcomingEvents: VaranasiUpcomingEvent[];
+  demandEvents?: DemandEvent[];
   newsFeed: VaranasiNewsItem[];
 }
 
@@ -102,4 +128,77 @@ export const saveFestivalDateOverride = async (
     throw new Error(body.message || `Failed to save festival date override (HTTP ${res.status})`);
   }
   return res.json();
+};
+
+export const getDemandEvents = async (): Promise<DemandEvent[]> => {
+  const res = await fetch(`${API_BASE_URL}/api/market/demand-events`, {
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch demand events (HTTP ${res.status})`);
+  }
+  return res.json();
+};
+
+export const createDemandEvent = async (payload: {
+  kind?: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  venue?: string;
+  confidence: 'RUMOURED' | 'CONFIRMED';
+  boostPct: number;
+  sourceUrl?: string;
+}): Promise<DemandEvent> => {
+  const res = await fetch(`${API_BASE_URL}/api/market/demand-events`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || `Failed to create demand event (HTTP ${res.status})`);
+  }
+  return res.json();
+};
+
+export const updateDemandEvent = async (
+  id: number,
+  payload: Partial<{
+    kind: string;
+    title: string;
+    startsAt: string;
+    endsAt: string;
+    venue: string;
+    confidence: 'RUMOURED' | 'CONFIRMED';
+    boostPct: number;
+    sourceUrl: string;
+    checklist: DemandEventChecklist;
+  }>
+): Promise<DemandEvent> => {
+  const res = await fetch(`${API_BASE_URL}/api/market/demand-events/${id}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...csrfHeaders() },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || `Failed to update demand event (HTTP ${res.status})`);
+  }
+  return res.json();
+};
+
+export const deleteDemandEvent = async (id: number): Promise<void> => {
+  const res = await fetch(`${API_BASE_URL}/api/market/demand-events/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { ...csrfHeaders() },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.message || `Failed to delete demand event (HTTP ${res.status})`);
+  }
 };
