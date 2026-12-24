@@ -6,6 +6,7 @@ import { PaymentQRCard } from './PaymentQRCard';
 import TodayBoard, { BoardTab } from './TodayBoard';
 import KpiStrip from './KpiStrip';
 import OccupancyChart from './OccupancyChart';
+import RoomWiseEarningsCard from './RoomWiseEarningsCard';
 import BookingStats from '../bookings/BookingStats';
 import { CreditCard, BedDouble, Users } from 'lucide-react';
 import { Booking, Room, BookingStatus } from '../../types';
@@ -283,6 +284,10 @@ const Dashboard: React.FC<DashboardProps> = ({
           </div>
         )}
       </div>
+
+      {isAdmin && isRevenueVisible && (
+        <RoomWiseEarningsCard bookings={bookings} rooms={rooms} isAdmin={isAdmin} />
+      )}
 
       <AvailabilityForecast
         forecast={availabilityForecast}
