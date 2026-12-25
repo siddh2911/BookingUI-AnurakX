@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { BedDouble, Crown, IndianRupee, TrendingUp } from 'lucide-react';
+import { BedDouble, CalendarClock, Crown, IndianRupee, Sparkles, TrendingUp } from 'lucide-react';
 import { Booking, BookingStatus, Room } from '../../types';
 import { useTheme } from '../../hooks/useTheme';
-import { getTodayInIST, parseYmd } from '../../lib/dateUtils';
+import { formatYmd, getTodayInIST, parseYmd } from '../../lib/dateUtils';
 
 interface RoomWiseEarningsCardProps {
   bookings: Booking[];
@@ -16,12 +16,16 @@ interface RoomStat {
   roomId: number;
   roomNumber: string;
   roomLabel: string;
+  basePricePerNight: number;
   bookingsCount: number;
   nightsSold: number;
   totalRevenue: number;
   collected: number;
   pending: number;
   adr: number;
+  effectiveAvgRate: number;
+  openNightsLeftInMonth: number;
+  remainingPotential: number;
   sharePct: number;
 }
 
@@ -54,16 +58,36 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
   // Strict admin-only guard
   if (!isAdmin) return null;
 
-  const { rows, grandTotal, grandCollected, grandPending, grandNights, grandBookings } = useMemo(() => {
+  const {
+    rows,
+    grandTotal,
+    grandCollected,
+    grandPending,
+    grandNights,
+    grandBookings,
+    grandPotentialMore,
+    grandOpenNightsLeft,
+    daysLeftInMonth,
+    monthEndLabel,
+    thisMonthEarned,
+  } = useMemo(() => {
     const todayStr = getTodayInIST();
     const today = parseYmd(todayStr);
+
+    const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+    const monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    const remainingMonthDates: string[] = [];
+    for (let d = new Date(today); d <= monthEnd; d.setDate(d.getDate() + 1)) {
+      remainingMonthDates.push(formatYmd(d));
+    }
+    const monthEndLabelStr = monthEnd.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
     let rangeStart: Date | null = null;
     let rangeEnd: Date | null = null;
 
     if (range === 'month') {
-      rangeStart = new Date(today.getFullYear(), today.getMonth(), 1);
-      rangeEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+      rangeStart = monthStart;
+      rangeEnd = monthEnd;
     } else if (range === '30d') {
       rangeStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
       rangeEnd = today;
@@ -72,19 +96,29 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
       rangeEnd = new Date(today.getFullYear(), 11, 31);
     }
 
-    const byRoom = new Map<number, Omit<RoomStat, 'adr' | 'sharePct'>>();
+    const byRoom = new Map<
+      number,
+      Omit<RoomStat, 'adr' | 'effectiveAvgRate' | 'openNightsLeftInMonth' | 'remainingPotential' | 'sharePct'>
+    >();
+    const allTimeRateByRoom = new Map<number, { rev: number; nights: number }>();
+    const bookedRemainingByRoom = new Map<number, Set<string>>();
+
     rooms.forEach((r) => {
       byRoom.set(r.id, {
         roomId: r.id,
         roomNumber: String(r.number),
         roomLabel: r.type || `Room ${r.number}`,
+        basePricePerNight: Number(r.pricePerNight || 0),
         bookingsCount: 0,
         nightsSold: 0,
         totalRevenue: 0,
         collected: 0,
         pending: 0,
       });
+      bookedRemainingByRoom.set(r.id, new Set<string>());
     });
+
+    let monthEarnedSum = 0;
 
     bookings.forEach((b) => {
       const status = String(b.status || '').toUpperCase();
@@ -95,12 +129,33 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
 
       const checkIn = parseYmd(b.checkInDate);
       const checkOut = parseYmd(b.checkOutDate);
+      const nights = Math.max(1, Math.round((checkOut.getTime() - checkIn.getTime()) / 86400000));
+      const total = calcBookingTotal(b);
+
+      // Track all-time ADR per room (used as fallback when selected range has 0 bookings for a room)
+      const prevRate = allTimeRateByRoom.get(b.roomId) || { rev: 0, nights: 0 };
+      prevRate.rev += total;
+      prevRate.nights += nights;
+      allTimeRateByRoom.set(b.roomId, prevRate);
+
+      // Track this month's booked earnings (for Month-End Ceiling)
+      if (checkIn >= monthStart && checkIn <= monthEnd) {
+        monthEarnedSum += total;
+      }
+
+      // Mark which remaining nights of this month are already booked for this room
+      const bookedSet = bookedRemainingByRoom.get(b.roomId) || new Set<string>();
+      for (const ymd of remainingMonthDates) {
+        if (b.checkInDate <= ymd && ymd < b.checkOutDate) {
+          bookedSet.add(ymd);
+        }
+      }
+      bookedRemainingByRoom.set(b.roomId, bookedSet);
+
       if (rangeStart && rangeEnd) {
         if (checkIn < rangeStart || checkIn > rangeEnd) return;
       }
 
-      const nights = Math.max(1, Math.round((checkOut.getTime() - checkIn.getTime()) / 86400000));
-      const total = calcBookingTotal(b);
       const paid = Math.min(total, calcBookingPaid(b));
       const pending = Math.max(0, total - paid);
 
@@ -110,6 +165,7 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
           roomId: b.roomId,
           roomNumber: String(b.roomId),
           roomLabel: `Room ${b.roomId}`,
+          basePricePerNight: 0,
           bookingsCount: 0,
           nightsSold: 0,
           totalRevenue: 0,
@@ -134,12 +190,27 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
     const sumBookings = list.reduce((s, r) => s + r.bookingsCount, 0);
 
     const enriched: RoomStat[] = list
-      .map((r) => ({
-        ...r,
-        adr: r.nightsSold > 0 ? r.totalRevenue / r.nightsSold : 0,
-        sharePct: sumTotal > 0 ? (r.totalRevenue / sumTotal) * 100 : 0,
-      }))
+      .map((r) => {
+        const adr = r.nightsSold > 0 ? r.totalRevenue / r.nightsSold : 0;
+        const allTime = allTimeRateByRoom.get(r.roomId);
+        const allTimeAdr = allTime && allTime.nights > 0 ? allTime.rev / allTime.nights : 0;
+        const effectiveAvgRate = adr > 0 ? adr : allTimeAdr > 0 ? allTimeAdr : r.basePricePerNight;
+        const bookedCount = bookedRemainingByRoom.get(r.roomId)?.size || 0;
+        const openNightsLeftInMonth = Math.max(0, remainingMonthDates.length - bookedCount);
+        const remainingPotential = openNightsLeftInMonth * effectiveAvgRate;
+        return {
+          ...r,
+          adr,
+          effectiveAvgRate,
+          openNightsLeftInMonth,
+          remainingPotential,
+          sharePct: sumTotal > 0 ? (r.totalRevenue / sumTotal) * 100 : 0,
+        };
+      })
       .sort((a, b) => b.totalRevenue - a.totalRevenue || a.roomNumber.localeCompare(b.roomNumber));
+
+    const sumPotential = enriched.reduce((s, r) => s + r.remainingPotential, 0);
+    const sumOpenNights = enriched.reduce((s, r) => s + r.openNightsLeftInMonth, 0);
 
     return {
       rows: enriched,
@@ -148,6 +219,11 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
       grandPending: sumPending,
       grandNights: sumNights,
       grandBookings: sumBookings,
+      grandPotentialMore: sumPotential,
+      grandOpenNightsLeft: sumOpenNights,
+      daysLeftInMonth: remainingMonthDates.length,
+      monthEndLabel: monthEndLabelStr,
+      thisMonthEarned: monthEarnedSum,
     };
   }, [bookings, rooms, range]);
 
@@ -202,6 +278,41 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
               {btn.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* Month-End Remaining Earning Potential Banner (shrinks daily as days pass or get booked) */}
+      <div
+        className={`mb-4 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          night
+            ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-100'
+            : 'bg-emerald-50/75 border-emerald-200 text-emerald-950'
+        }`}
+      >
+        <div className="flex items-start gap-2.5">
+          <div className={`p-2 rounded-lg shrink-0 ${night ? 'bg-emerald-900/60 text-emerald-300' : 'bg-emerald-100 text-emerald-700'}`}>
+            <CalendarClock size={16} />
+          </div>
+          <div>
+            <div className="text-xs font-bold flex items-center gap-1.5 flex-wrap">
+              <span>Remaining Potential till {monthEndLabel}:</span>
+              <span className="text-sm font-black text-emerald-600 dark:text-emerald-300">
+                +{formatINR(grandPotentialMore)}
+              </span>
+            </div>
+            <p className={`text-[11px] mt-0.5 ${night ? 'text-emerald-200/80' : 'text-emerald-800/80'}`}>
+              {grandOpenNightsLeft} open room-night{grandOpenNightsLeft === 1 ? '' : 's'} left across{' '}
+              {daysLeftInMonth} day{daysLeftInMonth === 1 ? '' : 's'} remaining this month (at each room&apos;s avg rate — reduces daily).
+            </p>
+          </div>
+        </div>
+        <div className="sm:text-right shrink-0 pl-9 sm:pl-0">
+          <div className={`text-[10px] font-bold uppercase tracking-wider ${night ? 'text-emerald-300/80' : 'text-emerald-700'}`}>
+            Month-End Ceiling
+          </div>
+          <div className={`text-sm font-black ${night ? 'text-white' : 'text-slate-900'}`}>
+            {formatINR(thisMonthEarned + grandPotentialMore)}
+          </div>
         </div>
       </div>
 
@@ -281,9 +392,33 @@ const RoomWiseEarningsCard: React.FC<RoomWiseEarningsCardProps> = ({ bookings, r
                 <div className="sm:text-right">
                   <span className="text-slate-400">Avg / Night: </span>
                   <span className={`font-bold ${night ? 'text-slate-200' : 'text-slate-700'}`}>
-                    {r.nightsSold > 0 ? formatINR(r.adr) : '—'}
+                    {r.effectiveAvgRate > 0 ? formatINR(r.effectiveAvgRate) : '—'}
                   </span>
                 </div>
+              </div>
+
+              {/* Per-room remaining month-end potential */}
+              <div
+                className={`mt-2 pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                  night ? 'border-slate-700/70 text-slate-300' : 'border-slate-200/70 text-slate-600'
+                }`}
+              >
+                {r.openNightsLeftInMonth > 0 ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Sparkles size={11} className="text-emerald-500" />
+                      Can earn up to{' '}
+                      <strong className="text-emerald-600">+{formatINR(r.remainingPotential)}</strong> more by {monthEndLabel}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-medium">
+                      {r.openNightsLeftInMonth} open night{r.openNightsLeftInMonth === 1 ? '' : 's'} × {formatINR(r.effectiveAvgRate)} avg
+                    </span>
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-600">
+                    <Sparkles size={11} /> Fully booked for the rest of the month
+                  </span>
+                )}
               </div>
             </div>
           );
