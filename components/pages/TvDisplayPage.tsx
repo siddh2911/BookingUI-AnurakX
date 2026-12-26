@@ -971,7 +971,11 @@ const TvDisplayPage: React.FC = () => {
         background: '#07070b',
         overflow: 'hidden',
         cursor: cursorIdle ? 'none' : 'default',
-        fontFamily: "'Manrope', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+        fontFamily: "'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif",
+        WebkitFontSmoothing: 'antialiased',
+        MozOsxFontSmoothing: 'grayscale',
+        textRendering: 'optimizeLegibility',
+        fontKerning: 'normal',
         color: '#faf7f2',
       }}
     >
@@ -1017,7 +1021,15 @@ const TvDisplayPage: React.FC = () => {
           transform-origin: bottom center;
           animation: tvEqBar 0.85s ease-in-out infinite;
         }
-        .tv-serif { font-family: 'Playfair Display', Georgia, serif; font-weight: 600; letter-spacing: -0.02em; }
+        .tv-serif {
+          font-family: 'Playfair Display', 'Noto Sans Devanagari', Georgia, serif;
+          font-weight: 600;
+          letter-spacing: ${activeLang === 'en' ? '-0.01em' : '0'};
+        }
+        .tv-root, .tv-root button, .tv-root p, .tv-root span, .tv-root li, .tv-root h4 {
+          font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+          font-synthesis-weight: none;
+        }
         .tv-glass {
           background: linear-gradient(155deg, rgba(22,19,28,0.58), rgba(11,10,15,0.46));
           border: 1px solid rgba(255,247,235,0.15);
@@ -1029,6 +1041,7 @@ const TvDisplayPage: React.FC = () => {
 
       {/* 1280x720 TV Stage scaled cleanly to any TV resolution */}
       <div
+        className="tv-root"
         style={{
           position: 'absolute',
           left: '50%',
@@ -1226,11 +1239,11 @@ const TvDisplayPage: React.FC = () => {
                   KV
                 </span>
                 <div>
-                  <div className="tv-serif" style={{ fontSize: 30, lineHeight: 1.06, color: '#faf7f2', textShadow: '0 2px 18px rgba(0,0,0,0.35)' }}>
+                  <div className="tv-serif" style={{ fontSize: 30, lineHeight: 1.14, color: '#faf7f2', textShadow: '0 2px 18px rgba(0,0,0,0.35)' }}>
                     {cleanPropertyTitle(payload.property?.name)}
                   </div>
                   {payload.screen?.tagline && (
-                    <div style={{ fontSize: 16.5, color: 'rgba(248,244,238,0.88)', marginTop: 4, fontWeight: 500 }}>
+                    <div style={{ fontSize: 16, color: 'rgba(248,244,238,0.88)', marginTop: 4, fontWeight: 500 }}>
                       {payload.screen.tagline}
                     </div>
                   )}
@@ -1360,7 +1373,7 @@ const TvDisplayPage: React.FC = () => {
                             </span>
                           </div>
 
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, fontWeight: 700, color: 'rgba(243,237,229,0.72)', fontVariantNumeric: 'tabular-nums' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: 'rgba(243,237,229,0.72)', fontVariantNumeric: 'tabular-nums' }}>
                             <Volume2 size={11} color="#e8c594" />
                             {musicVolume}%
                           </span>
@@ -1377,10 +1390,10 @@ const TvDisplayPage: React.FC = () => {
                           <div
                             className="tv-marquee-track"
                             style={{
-                              fontSize: 14.5,
+                              fontSize: 14,
                               fontWeight: 700,
                               color: '#faf7f2',
-                              lineHeight: 1.25,
+                              lineHeight: 1.3,
                               animationPlayState: musicError ? 'paused' : 'running',
                             }}
                           >
@@ -1392,7 +1405,7 @@ const TvDisplayPage: React.FC = () => {
                         {/* Artist / Channel Subtitle */}
                         <div
                           style={{
-                            fontSize: 11.5,
+                            fontSize: 12,
                             fontWeight: 500,
                             color: 'rgba(243,237,229,0.68)',
                             marginTop: 2,
@@ -1421,7 +1434,7 @@ const TvDisplayPage: React.FC = () => {
                       padding: '10px 14px',
                       borderRadius: 18,
                       color: '#faf7f2',
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: 700,
                       cursor: 'pointer',
                     }}
@@ -1459,7 +1472,7 @@ const TvDisplayPage: React.FC = () => {
                     padding: '10px 14px',
                     borderRadius: 18,
                     color: '#faf7f2',
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: 700,
                     cursor: 'pointer',
                     letterSpacing: '0.02em',
@@ -1495,17 +1508,35 @@ const TvDisplayPage: React.FC = () => {
                   <h1
                     className="tv-serif"
                     style={{
-                      fontSize: headline.length > 40 ? 44 : headline.length > 26 ? 52 : 62,
-                      lineHeight: 1.03,
+                      fontSize: headline.length > 40 ? 44 : headline.length > 26 ? 52 : 60,
+                      lineHeight: 1.14,
                       margin: 0,
                       color: '#faf7f2',
-                      textShadow: '0 6px 34px rgba(0,0,0,0.42)',
+                      textShadow: '0 6px 34px rgba(0,0,0,0.45)',
+                      overflowWrap: 'break-word',
                     }}
                   >
                     {headline}
                   </h1>
                   {body && (
-                    <p style={{ fontSize: 20.5, lineHeight: 1.54, color: 'rgba(248,244,238,0.88)', margin: '16px 0 0', maxWidth: 600 }}>
+                    <p
+                      style={{
+                        fontFamily: "'Inter', 'Noto Sans', system-ui, -apple-system, sans-serif",
+                        fontSize: 20,
+                        fontWeight: 500,
+                        lineHeight: 1.55,
+                        letterSpacing: '0.005em',
+                        color: 'rgba(248,244,238,0.92)',
+                        textShadow: '0 2px 14px rgba(0,0,0,0.55)',
+                        margin: '18px 0 0',
+                        maxWidth: 640,
+                        overflowWrap: 'break-word',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 3,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
                       {body}
                     </p>
                   )}
@@ -1590,7 +1621,7 @@ const TvDisplayPage: React.FC = () => {
                 /* Slide 1: Dedicated Kashi Today · Ganga River & Air Concierge View (Zero overlap with footer) */
                 <div key="slide-kashi" style={{ animation: 'tvFadeIn 0.55s ease-out' }}>
                   <div style={{ width: 46, height: 3, borderRadius: 3, background: 'linear-gradient(90deg, #e8c594, #e97254)', marginBottom: 14, boxShadow: '0 0 14px rgba(232,197,148,0.45)' }} />
-                  <h2 className="tv-serif" style={{ fontSize: 46, lineHeight: 1.05, margin: 0, color: '#faf7f2', textShadow: '0 6px 34px rgba(0,0,0,0.42)' }}>
+                  <h2 className="tv-serif" style={{ fontSize: 44, lineHeight: 1.14, margin: 0, color: '#faf7f2', textShadow: '0 6px 34px rgba(0,0,0,0.42)' }}>
                     {t.kashiToday}
                   </h2>
 
@@ -1606,7 +1637,7 @@ const TvDisplayPage: React.FC = () => {
                                 <div className="tv-serif" style={{ fontSize: 32, lineHeight: 1, color: '#faf7f2' }}>
                                   {payload.kashiToday.temperatureC != null ? `${payload.kashiToday.temperatureC}°C` : '--'}
                                 </div>
-                                <div style={{ fontSize: 13.5, color: 'rgba(243,237,229,0.8)', fontWeight: 600, marginTop: 3 }}>
+                                <div style={{ fontSize: 14, color: 'rgba(243,237,229,0.8)', fontWeight: 600, marginTop: 4 }}>
                                   {payload.kashiToday.condition || ''}
                                 </div>
                               </div>
@@ -1682,7 +1713,7 @@ const TvDisplayPage: React.FC = () => {
                             </div>
 
                             {isPoorAqi && (
-                              <div style={{ fontSize: 12.5, fontWeight: 600, color: '#fde68a', background: 'rgba(245,158,11,0.16)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 11, padding: '7px 10px' }}>
+                              <div style={{ fontSize: 13, fontWeight: 600, color: '#fde68a', background: 'rgba(245,158,11,0.16)', border: '1px solid rgba(251,191,36,0.35)', borderRadius: 11, padding: '7px 10px' }}>
                                 {t.aqiPoorTip}
                               </div>
                             )}
@@ -1699,7 +1730,7 @@ const TvDisplayPage: React.FC = () => {
             {(mode === 'checkout' || payload.screen?.wifiName) && (
               <aside className="tv-glass" style={{ position: 'absolute', right: 64, top: 150, width: 298, borderRadius: 28, padding: '18px 22px', textAlign: 'center', overflow: 'hidden' }}>
                 <div style={{ position: 'absolute', left: 28, right: 28, top: 0, height: 1, background: 'linear-gradient(90deg, transparent, rgba(232,197,148,0.5), transparent)' }} />
-                <h4 style={{ margin: '0 0 14px', fontSize: 12.5, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#e8c594', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}>
+                <h4 style={{ margin: '0 0 14px', fontSize: 13, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#e8c594', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}>
                   <span style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,251,245,0.94)', display: 'grid', placeItems: 'center', color: '#1c1826' }}>
                     {mode === 'checkout' ? <Clock size={15} /> : <Wifi size={15} />}
                   </span>
@@ -1720,23 +1751,23 @@ const TvDisplayPage: React.FC = () => {
 
                 {mode !== 'checkout' && payload.screen?.wifiName && (
                   <>
-                    <div style={{ fontWeight: 700, fontSize: 18.5, marginTop: 13, color: '#faf7f2' }}>
+                    <div style={{ fontWeight: 700, fontSize: 18, marginTop: 13, color: '#faf7f2' }}>
                       {payload.screen.wifiName}
                     </div>
                     {payload.screen?.wifiPassword && (
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 14.5, fontWeight: 600, color: '#f4efe8', background: 'rgba(255,247,235,0.09)', border: '1px solid rgba(255,247,235,0.15)', padding: '6px 13px', borderRadius: 11 }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 15, fontWeight: 600, color: '#f4efe8', background: 'rgba(255,247,235,0.09)', border: '1px solid rgba(255,247,235,0.15)', padding: '6px 13px', borderRadius: 11 }}>
                         <Lock size={14} color="#e8c594" />
                         <span>{t.password}: {payload.screen.wifiPassword}</span>
                       </div>
                     )}
-                    <div style={{ fontSize: 12.5, color: 'rgba(243,237,229,0.66)', marginTop: 9 }}>
+                    <div style={{ fontSize: 13, color: 'rgba(243,237,229,0.66)', marginTop: 9 }}>
                       {t.scanWifiHint}
                     </div>
                   </>
                 )}
 
                 {mode === 'checkout' && (
-                  <div style={{ fontSize: 13.5, color: 'rgba(243,237,229,0.8)', marginTop: 12, fontWeight: 600 }}>
+                  <div style={{ fontSize: 14, color: 'rgba(243,237,229,0.8)', marginTop: 12, fontWeight: 600 }}>
                     {qrDataUrl ? t.scanWhatsapp.replace('{host}', payload.property?.hostFirstName || t.yourHost) : t.safeTravels}
                   </div>
                 )}
@@ -1768,7 +1799,7 @@ const TvDisplayPage: React.FC = () => {
                   </h4>
                   <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                     {rulesList.map((r, i) => (
-                      <li key={i} style={{ marginBottom: 6, fontSize: 14.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(248,244,238,0.9)', fontWeight: 500 }}>
+                      <li key={i} style={{ marginBottom: 6, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(248,244,238,0.9)', fontWeight: 500 }}>
                         <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#e8c594', flex: 'none' }} />
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{r}</span>
                       </li>
@@ -1786,7 +1817,7 @@ const TvDisplayPage: React.FC = () => {
                       {(payload.property?.hostFirstName || 'K').charAt(0).toUpperCase()}
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <b style={{ display: 'block', fontSize: 16.5, color: '#faf7f2' }}>
+                      <b style={{ display: 'block', fontSize: 16, color: '#faf7f2' }}>
                         {payload.property?.hostFirstName || payload.property?.name || 'Host'}
                       </b>
                       {payload.property?.whatsapp && (
@@ -1795,7 +1826,7 @@ const TvDisplayPage: React.FC = () => {
                         </span>
                       )}
                       {contactNoteText && (
-                        <p style={{ color: 'rgba(243,237,229,0.74)', fontSize: 13.5, lineHeight: 1.4, margin: '5px 0 0', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                        <p style={{ color: 'rgba(243,237,229,0.74)', fontSize: 14, lineHeight: 1.45, margin: '5px 0 0', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                           {contactNoteText}
                         </p>
                       )}
